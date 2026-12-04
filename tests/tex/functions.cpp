@@ -105,7 +105,7 @@ TEST_CASE("convert single-channel texture to BC7", "[src]")
     CHECK(converted->get().GetMetadata().format == DXGI_FORMAT_BC7_UNORM);
 
     auto decompressed = DirectX::ScratchImage{};
-    const auto hr = DirectX::Decompress(converted->get().GetImages(),
+    const auto hr     = DirectX::Decompress(converted->get().GetImages(),
                                         converted->get().GetImageCount(),
                                         converted->get().GetMetadata(),
                                         DXGI_FORMAT_R8G8B8A8_UNORM,
@@ -113,13 +113,13 @@ TEST_CASE("convert single-channel texture to BC7", "[src]")
     REQUIRE(SUCCEEDED(hr));
 
     const auto &decoded_image = decompressed.GetImages()[0];
-    auto min_red = std::uint8_t{255};
+    auto min_red              = std::uint8_t{255};
     for (size_t y = 0; y < decoded_image.height; ++y)
     {
         for (size_t x = 0; x < decoded_image.width; ++x)
         {
             const auto offset = y * decoded_image.rowPitch + x * 4;
-            min_red            = std::min(min_red, decoded_image.pixels[offset]);
+            min_red           = std::min(min_red, decoded_image.pixels[offset]);
         }
     }
     CHECK(min_red >= std::uint8_t{64});
