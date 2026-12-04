@@ -160,9 +160,12 @@ struct DxAdapter
 }
 } // namespace detail
 
-CompressionDevice::CompressionDevice()
+CompressionDevice::CompressionDevice([[maybe_unused]] const CompressionMode mode)
 {
 #ifdef _WIN32
+    if (mode == CompressionMode::CpuOnly)
+        return;
+
     // NOTE: this code was first implemented as a while loop, which, for some reason, made MSVC stuck on linkage
     for (auto dev = detail::make_dx_adapter(0); dev;
          dev      = detail::make_dx_adapter(static_cast<uint32_t>(cached_info_.size())))

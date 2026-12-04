@@ -1,8 +1,11 @@
 #include "./utils.hpp"
 
 #include <btu/common/filesystem.hpp>
+#include <btu/tex/dxtex.hpp>
 #include <btu/tex/functions.hpp>
 
+#include <algorithm>
+#include <cstdint>
 #include <filesystem>
 
 using btu::tex::Dimension, btu::tex::Texture;
@@ -70,6 +73,64 @@ TEST_CASE("convert", "[src]")
         test_expected(u8"convert_bc1", u8"01.dds", [](auto &&tex) {
             return btu::tex::convert(std::forward<decltype(tex)>(tex), DXGI_FORMAT_BC1_UNORM, compression_dev);
         });
+    }
+}
+
+TEST_CASE("BC7 CPU fallback preserves single-channel height-map data", "[src]")
+{
+    GIVEN("a 16x16 R8 height map and a CPU-only compression device")
+    {
+        constexpr auto source_value           = std::uint8_t{128};
+        constexpr auto black_output_threshold = std::uint8_t{64};
+
+        auto cpu_only_dev = btu::tex::CompressionDevice{btu::tex::CompressionMode::CpuOnly};
+
+        constexpr auto metadata = DirectX::TexMetadata{.width      = 16,
+                                                       .height     = 16,
+                                                       .depth      = 1,
+                                                       .arraySize  = 1,
+                                                       .mipLevels  = 1,
+                                                       .miscFlags  = 0,
+                                                       .miscFlags2 = 0,
+                                                       .format     = DXGI_FORMAT_R8_UNORM,
+                                                       .dimension  = DirectX::TEX_DIMENSION_TEXTURE2D};
+
+        auto image = DirectX::ScratchImage{};
+        REQUIRE(SUCCEEDED(image.Initialize(metadata)));
+        std::fill_n(image.GetPixels(), image.GetPixelsSize(), source_value);
+
+        auto texture = Texture{};
+        texture.set(std::move(image));
+
+        WHEN("the height map is converted to BC7 and decompressed to RGBA8")
+        {
+            auto converted = btu::tex::convert(std::move(texture), DXGI_FORMAT_BC7_UNORM, cpu_only_dev);
+            REQUIRE(converted);
+            CHECK(converted->get().GetMetadata().format == DXGI_FORMAT_BC7_UNORM);
+
+            auto decompressed = DirectX::ScratchImage{};
+            const auto hr     = DirectX::Decompress(converted->get().GetImages(),
+                                                converted->get().GetImageCount(),
+                                                converted->get().GetMetadata(),
+                                                DXGI_FORMAT_R8G8B8A8_UNORM,
+                                                decompressed);
+            REQUIRE(SUCCEEDED(hr));
+
+            THEN("the decoded red channel stays above the black-output threshold")
+            {
+                const auto &decoded_image = decompressed.GetImages()[0];
+                auto min_decoded_red      = std::uint8_t{255};
+                for (size_t y = 0; y < decoded_image.height; ++y)
+                {
+                    for (size_t x = 0; x < decoded_image.width; ++x)
+                    {
+                        const auto offset = y * decoded_image.rowPitch + x * 4;
+                        min_decoded_red   = std::min(min_decoded_red, decoded_image.pixels[offset]);
+                    }
+                }
+                CHECK(min_decoded_red >= black_output_threshold);
+            }
+        }
     }
 }
 
