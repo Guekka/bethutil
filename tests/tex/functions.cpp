@@ -78,10 +78,7 @@ TEST_CASE("convert", "[src]")
 
 TEST_CASE("convert single-channel texture to BC7", "[src]")
 {
-#if defined(_WIN32)
-    if (!compression_dev.list_adapters().empty())
-        SKIP("This regression test covers the BC7 CPU fallback.");
-#endif
+    auto cpu_only_dev = btu::tex::CompressionDevice{btu::tex::CompressionMode::CpuOnly};
 
     constexpr auto metadata = DirectX::TexMetadata{.width      = 16,
                                                    .height     = 16,
@@ -100,7 +97,7 @@ TEST_CASE("convert single-channel texture to BC7", "[src]")
     auto texture = Texture{};
     texture.set(std::move(image));
 
-    auto converted = btu::tex::convert(std::move(texture), DXGI_FORMAT_BC7_UNORM, compression_dev);
+    auto converted = btu::tex::convert(std::move(texture), DXGI_FORMAT_BC7_UNORM, cpu_only_dev);
     REQUIRE(converted);
     CHECK(converted->get().GetMetadata().format == DXGI_FORMAT_BC7_UNORM);
 

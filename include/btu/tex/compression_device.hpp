@@ -15,6 +15,12 @@ namespace detail {
 struct DxAdapter;
 } // namespace detail
 
+enum class CompressionMode
+{
+    Automatic,
+    CpuOnly,
+};
+
 /// Recommended way to use is to make it static
 class CompressionDevice
 {
@@ -27,7 +33,7 @@ public:
 
     using Callback = std::function<void(ID3D11Device *dev)>;
 
-    CompressionDevice();
+    explicit CompressionDevice(CompressionMode mode = CompressionMode::Automatic);
     ~CompressionDevice(); // = default;
 
     [[nodiscard]] auto list_adapters() const noexcept -> const std::vector<AdapterInfo> &;
