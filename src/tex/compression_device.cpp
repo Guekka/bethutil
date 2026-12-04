@@ -160,7 +160,7 @@ struct DxAdapter
 }
 } // namespace detail
 
-CompressionDevice::CompressionDevice(const CompressionMode mode)
+CompressionDevice::CompressionDevice([[maybe_unused]] const CompressionMode mode)
 {
 #ifdef _WIN32
     if (mode == CompressionMode::CpuOnly)
@@ -173,8 +173,6 @@ CompressionDevice::CompressionDevice(const CompressionMode mode)
         cached_info_.emplace_back(static_cast<uint32_t>(cached_info_.size()), dev->gpu_name);
         devices_.emplace_back(std::make_unique<common::synchronized<detail::DxAdapter>>(std::move(*dev)));
     }
-#else
-    static_cast<void>(mode);
 #endif
 }
 
