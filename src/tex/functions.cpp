@@ -76,17 +76,86 @@ static auto convert_uncompressed(const ScratchImage &image,
 auto convert_bc7(const uint8_t *source, uint8_t *dest, uint32_t width, uint32_t height, size_t slice_pitch)
     -> tl::expected<void, Error>;
 
-static auto convert_compressed(const ScratchImage &image,
-                               ScratchImage &timage,
-                               DXGI_FORMAT format,
-                               [[maybe_unused]] CompressionDevice &dev) -> HRESULT
+static auto compress_bc7(const ScratchImage &image,
+                         ScratchImage &timage,
+                         [[maybe_unused]] DXGI_FORMAT format,
+                         [[maybe_unused]] CompressionDevice &dev) -> HRESULT
 {
     const auto *const img = image.GetImages();
     if (img == nullptr)
         return E_INVALIDARG;
     const size_t nimg = image.GetImageCount();
 
-    const bool bc6hbc7 = [&]() noexcept {
+    // hardware impl, only works on d3d11
+#if defined(__d3d11_h__) || defined(__d3d11_x_h__)
+    HRESULT bc7_ret    = E_FAIL;
+    const bool applied = dev.try_apply([&](auto *d3d11_dev) {
+        bc7_ret = Compress(d3d11_dev,
+                           img,
+                           nimg,
+                           image.GetMetadata(),
+                           format,
+                           DirectX::TEX_COMPRESS_DEFAULT,
+                           DirectX::TEX_THRESHOLD_DEFAULT,
+                           timage);
+    });
+
+    if (applied)
+        return bc7_ret;
+#endif
+
+    // Slower BC7 implementation, but faster than DirectXTex.
+
+    // The custom encoder consumes tightly packed RGBA8 pixels. Formats such
+    // as BC4 decompress to a single channel, so normalize those inputs before
+    // passing their byte buffers to the encoder. Already-RGBA8 images can be
+    // passed directly; DirectXTex rejects converting RGBA8 to itself.
+    ScratchImage rgba_image;
+    const ScratchImage *source = &image;
+    if (image.GetMetadata().format != DXGI_FORMAT_R8G8B8A8_UNORM)
+    {
+        const auto rgba_hr = Convert(img,
+                                     nimg,
+                                     image.GetMetadata(),
+                                     DXGI_FORMAT_R8G8B8A8_UNORM,
+                                     DirectX::TEX_FILTER_SEPARATE_ALPHA,
+                                     DirectX::TEX_THRESHOLD_DEFAULT,
+                                     rgba_image);
+        if (FAILED(rgba_hr))
+            return rgba_hr;
+        source = &rgba_image;
+    }
+
+    auto metadata   = image.GetMetadata();
+    metadata.format = DXGI_FORMAT_BC7_UNORM;
+    const auto hr   = timage.Initialize(metadata);
+    if (FAILED(hr))
+        return hr;
+
+    for (size_t i = 0; i < source->GetImageCount(); ++i)
+    {
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+        const auto &simg = source->GetImages()[i];
+        // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+        const auto &timg = timage.GetImages()[i];
+
+        const auto res = convert_bc7(simg.pixels,
+                                     timg.pixels,
+                                     static_cast<uint32_t>(simg.width),
+                                     static_cast<uint32_t>(simg.height),
+                                     simg.slicePitch);
+        if (!res)
+            return E_FAIL;
+    }
+    return S_OK;
+}
+
+static auto convert_compressed(const ScratchImage &image,
+                               ScratchImage &timage,
+                               DXGI_FORMAT format,
+                               CompressionDevice &dev) -> HRESULT
+{
+    const bool is_bc7 = [&]() noexcept {
         switch (format)
         {
             case DXGI_FORMAT_BC7_TYPELESS:
@@ -96,50 +165,13 @@ static auto convert_compressed(const ScratchImage &image,
         }
     }();
 
-    if (bc6hbc7)
-    {
-        // hardware impl, only works on d3d11
-#if defined(__d3d11_h__) || defined(__d3d11_x_h__)
-        HRESULT bc7_ret    = E_FAIL;
-        const bool applied = dev.try_apply([&](auto *d3d11_dev) {
-            bc7_ret = Compress(d3d11_dev,
-                               img,
-                               nimg,
-                               image.GetMetadata(),
-                               format,
-                               DirectX::TEX_COMPRESS_DEFAULT,
-                               DirectX::TEX_THRESHOLD_DEFAULT,
-                               timage);
-        });
+    if (is_bc7)
+        return compress_bc7(image, timage, format, dev);
 
-        if (applied)
-            return bc7_ret;
-#endif
-
-        // slower bc7 impl, but faster than dxtex
-        auto metadata   = image.GetMetadata();
-        metadata.format = DXGI_FORMAT_BC7_UNORM;
-        const auto hr   = timage.Initialize(metadata);
-        if (FAILED(hr))
-            return hr;
-
-        for (size_t i = 0; i < image.GetImageCount(); ++i)
-        {
-            // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
-            const auto &simg = image.GetImages()[i];
-            // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
-            const auto &timg = timage.GetImages()[i];
-
-            const auto res = convert_bc7(simg.pixels,
-                                         timg.pixels,
-                                         static_cast<uint32_t>(simg.width),
-                                         static_cast<uint32_t>(simg.height),
-                                         simg.slicePitch);
-            if (!res)
-                return E_FAIL;
-        }
-        return S_OK;
-    }
+    const auto *const img = image.GetImages();
+    if (img == nullptr)
+        return E_INVALIDARG;
+    const size_t nimg = image.GetImageCount();
 
     constexpr auto compress_flags = [] {
 #if _OPENMP

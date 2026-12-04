@@ -1,8 +1,11 @@
 #include "./utils.hpp"
 
 #include <btu/common/filesystem.hpp>
+#include <btu/tex/dxtex.hpp>
 #include <btu/tex/functions.hpp>
 
+#include <algorithm>
+#include <cstdint>
 #include <filesystem>
 
 using btu::tex::Dimension, btu::tex::Texture;
@@ -71,6 +74,55 @@ TEST_CASE("convert", "[src]")
             return btu::tex::convert(std::forward<decltype(tex)>(tex), DXGI_FORMAT_BC1_UNORM, compression_dev);
         });
     }
+}
+
+TEST_CASE("convert single-channel texture to BC7", "[src]")
+{
+#if defined(_WIN32)
+    if (!compression_dev.list_adapters().empty())
+        SKIP("This regression test covers the BC7 CPU fallback.");
+#endif
+
+    constexpr auto metadata = DirectX::TexMetadata{.width      = 16,
+                                                   .height     = 16,
+                                                   .depth      = 1,
+                                                   .arraySize  = 1,
+                                                   .mipLevels  = 1,
+                                                   .miscFlags  = 0,
+                                                   .miscFlags2 = 0,
+                                                   .format     = DXGI_FORMAT_R8_UNORM,
+                                                   .dimension  = DirectX::TEX_DIMENSION_TEXTURE2D};
+
+    auto image = DirectX::ScratchImage{};
+    REQUIRE(SUCCEEDED(image.Initialize(metadata)));
+    std::fill_n(image.GetPixels(), image.GetPixelsSize(), std::uint8_t{128});
+
+    auto texture = Texture{};
+    texture.set(std::move(image));
+
+    auto converted = btu::tex::convert(std::move(texture), DXGI_FORMAT_BC7_UNORM, compression_dev);
+    REQUIRE(converted);
+    CHECK(converted->get().GetMetadata().format == DXGI_FORMAT_BC7_UNORM);
+
+    auto decompressed = DirectX::ScratchImage{};
+    const auto hr = DirectX::Decompress(converted->get().GetImages(),
+                                        converted->get().GetImageCount(),
+                                        converted->get().GetMetadata(),
+                                        DXGI_FORMAT_R8G8B8A8_UNORM,
+                                        decompressed);
+    REQUIRE(SUCCEEDED(hr));
+
+    const auto &decoded_image = decompressed.GetImages()[0];
+    auto min_red = std::uint8_t{255};
+    for (size_t y = 0; y < decoded_image.height; ++y)
+    {
+        for (size_t x = 0; x < decoded_image.width; ++x)
+        {
+            const auto offset = y * decoded_image.rowPitch + x * 4;
+            min_red            = std::min(min_red, decoded_image.pixels[offset]);
+        }
+    }
+    CHECK(min_red >= std::uint8_t{64});
 }
 
 TEST_CASE("generate_mipmaps", "[src]")
