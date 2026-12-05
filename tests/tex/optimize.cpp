@@ -265,7 +265,7 @@ TEST_CASE("tex_optimize", "[src]")
         auto sets  = compress_whitelist_mips_resize_sets;
         auto tex   = generate_opaque_tex(r8g8b8a8_512_no_mips_meta);
         auto steps = compute_optimization_steps(tex, sets);
-        auto res   = optimize(std::move(tex), steps, compression_dev);
+        auto res   = optimize(std::move(tex), steps);
         REQUIRE(res.has_value());
 
         const auto res_info = res->info();
@@ -282,7 +282,7 @@ TEST_CASE("tex_optimize", "[src]")
         auto sets  = compress_whitelist_mips_resize_sets;
         auto tex   = generate_tex(r8g8b8a8_512_no_mips_meta);
         auto steps = compute_optimization_steps(tex, sets);
-        auto res   = optimize(std::move(tex), steps, compression_dev);
+        auto res   = optimize(std::move(tex), steps);
         REQUIRE(res.has_value());
 
         const auto res_info = res->info();
@@ -299,7 +299,7 @@ TEST_CASE("tex_optimize", "[src]")
         auto sets  = compress_whitelist_mips_resize_sets;
         auto tex   = generate_tex(bc5_512_no_mips_meta);
         auto steps = compute_optimization_steps(tex, sets);
-        auto res   = optimize(std::move(tex), steps, compression_dev);
+        auto res   = optimize(std::move(tex), steps);
         REQUIRE(res.has_value());
 
         const auto res_info = res->info();
@@ -316,7 +316,7 @@ TEST_CASE("tex_optimize", "[src]")
         auto sets  = compress_whitelist_mips_resize_sets;
         auto tex   = generate_tex(bc7_512_no_mips_meta);
         auto steps = compute_optimization_steps(tex, sets);
-        auto res   = optimize(std::move(tex), steps, compression_dev);
+        auto res   = optimize(std::move(tex), steps);
         REQUIRE(res.has_value());
 
         const auto res_info = res->info();
@@ -333,7 +333,7 @@ TEST_CASE("tex_optimize", "[src]")
         auto sets  = resize_sets;
         auto tex   = generate_tex(bc7_512_no_mips_meta);
         auto steps = compute_optimization_steps(tex, sets);
-        auto res   = optimize(std::move(tex), steps, compression_dev);
+        auto res   = optimize(std::move(tex), steps);
         REQUIRE(res.has_value());
 
         const auto res_info = res->info();
@@ -350,7 +350,7 @@ TEST_CASE("tex_optimize", "[src]")
         auto sets  = resize_sets;
         auto tex   = generate_opaque_tex(r8g8b8a8_512_no_mips_meta);
         auto steps = compute_optimization_steps(tex, sets);
-        auto res   = optimize(std::move(tex), steps, compression_dev);
+        auto res   = optimize(std::move(tex), steps);
         REQUIRE(res.has_value());
 
         const auto res_info = res->info();
@@ -369,7 +369,7 @@ TEST_CASE("tex_optimize", "[src]")
         auto sets  = resize_sets;
         auto tex   = generate_tex(r8g8b8a8_512_no_mips_meta);
         auto steps = compute_optimization_steps(tex, sets);
-        auto res   = optimize(std::move(tex), steps, compression_dev);
+        auto res   = optimize(std::move(tex), steps);
         REQUIRE(res.has_value());
 
         const auto res_info = res->info();
@@ -387,7 +387,7 @@ TEST_CASE("tex_optimize", "[src]")
         auto sets  = mipmaps_sets;
         auto tex   = generate_opaque_tex(r8g8b8a8_512_no_mips_meta);
         auto steps = compute_optimization_steps(tex, sets);
-        auto res   = optimize(std::move(tex), steps, compression_dev);
+        auto res   = optimize(std::move(tex), steps);
         REQUIRE(res.has_value());
 
         const auto res_info = res->info();
@@ -405,7 +405,7 @@ TEST_CASE("tex_optimize", "[src]")
     {
         auto tex   = generate_landscape_tex(r8g8b8a8_512_no_mips_meta);
         auto steps = compute_optimization_steps(tex, landscape_sets);
-        auto res   = optimize(std::move(tex), steps, compression_dev);
+        auto res   = optimize(std::move(tex), steps);
         REQUIRE(res.has_value());
 
         const auto res_info = res->info();
@@ -424,7 +424,7 @@ TEST_CASE("tex_optimize", "[src]")
         auto tex   = generate_landscape_tex(bc5_512_no_mips_meta);
         auto steps = compute_optimization_steps(tex, landscape_sets);
         steps.best_format = DXGI_FORMAT_BC5_UNORM; // no alpha
-        const auto res    = optimize(std::move(tex), steps, compression_dev);
+        const auto res    = optimize(std::move(tex), steps);
         REQUIRE_FALSE(res.has_value());
         CHECK(res.error() == btu::tex::TextureErr::BadInput);
     }
@@ -441,7 +441,7 @@ TEST_CASE("tex_optimize", "[src]")
         steps.best_format   = DXGI_FORMAT_BC5_UNORM; // no alpha
         steps.convert       = true;
         steps.add_transparent_alpha = false;
-        const auto res = optimize(std::move(tex), steps, compression_dev);
+        const auto res = optimize(std::move(tex), steps);
         REQUIRE_FALSE(res.has_value());
         CHECK(res.error() == btu::tex::TextureErr::BadInput);
     }
@@ -455,7 +455,7 @@ TEST_CASE("tex_optimize", "[src]")
         sets.resize                                   = btu::tex::Dimension{.w = 128, .h = 128};
         test_expected_dir(u8"optimize", [&](auto &&f) {
             const btu::tex::OptimizationSteps steps = btu::tex::compute_optimization_steps(f, sets);
-            return btu::tex::optimize(std::forward<decltype(f)>(f), steps, compression_dev);
+            return btu::tex::optimize(std::forward<decltype(f)>(f), steps);
         });
     }
 }
@@ -477,7 +477,7 @@ TEST_CASE("tex_optimize edge cases", "[src]")
         CHECK(steps.convert);
         CHECK(steps.mipmaps);
 
-        auto res = optimize(std::move(tex), steps, compression_dev);
+        auto res = optimize(std::move(tex), steps);
         REQUIRE(res);
         const auto res_info = res->info();
         CHECK(res_info.width == 3);
@@ -502,7 +502,7 @@ TEST_CASE("tex_optimize edge cases", "[src]")
         const auto steps = compute_optimization_steps(tex, sets);
         CHECK(steps.best_format == DXGI_FORMAT_BC1_UNORM);
 
-        auto res = optimize(std::move(tex), steps, compression_dev);
+        auto res = optimize(std::move(tex), steps);
         REQUIRE(res);
         const auto res_info = res->info();
         CHECK(res_info.width == 2);
@@ -532,7 +532,7 @@ TEST_CASE("tex_optimize edge cases", "[src]")
         CHECK(steps.best_format == sets.output_format.uncompressed);
         CHECK(steps.convert);
 
-        auto res = optimize(std::move(tex), steps, compression_dev);
+        auto res = optimize(std::move(tex), steps);
         REQUIRE(res);
         const auto res_info = res->info();
         CHECK(res_info.width == 7);
@@ -558,7 +558,7 @@ TEST_CASE("tex_optimize edge cases", "[src]")
         CHECK(*steps.resize == btu::tex::Dimension{8, 4});
         CHECK(steps.mipmaps);
 
-        auto res = optimize(std::move(tex), steps, compression_dev);
+        auto res = optimize(std::move(tex), steps);
         REQUIRE(res);
         const auto res_info = res->info();
         CHECK(res_info.width == 8);
@@ -578,7 +578,7 @@ TEST_CASE("tex_optimize edge cases", "[src]")
         const auto steps = compute_optimization_steps(tex, mipmaps_sets);
         CHECK_FALSE(steps.mipmaps);
 
-        auto res = optimize(std::move(tex), steps, compression_dev);
+        auto res = optimize(std::move(tex), steps);
         REQUIRE(res);
         const auto res_info = res->info();
         CHECK(res_info.width == 1);
@@ -604,7 +604,7 @@ TEST_CASE("tex_optimize edge cases", "[src]")
         const auto steps = compute_optimization_steps(tex, sets);
         CHECK(steps.best_format == DXGI_FORMAT_R8_UNORM);
 
-        auto res = optimize(std::move(tex), steps, compression_dev);
+        auto res = optimize(std::move(tex), steps);
         REQUIRE(res);
         const auto res_info = res->info();
         CHECK(res_info.format == DXGI_FORMAT_R8_UNORM);
@@ -622,7 +622,7 @@ TEST_CASE("tex_optimize edge cases", "[src]")
         auto tex        = generate_tex(info);
         const auto steps = compute_optimization_steps(tex, mipmaps_sets);
 
-        auto res = optimize(std::move(tex), steps, compression_dev);
+        auto res = optimize(std::move(tex), steps);
         REQUIRE(res);
         const auto res_info = res->info();
         CHECK(res_info.array_size == 2);
@@ -641,7 +641,7 @@ TEST_CASE("tex_optimize edge cases", "[src]")
         auto tex           = generate_tex(info);
         const auto steps   = compute_optimization_steps(tex, mipmaps_sets);
 
-        auto res = optimize(std::move(tex), steps, compression_dev);
+        auto res = optimize(std::move(tex), steps);
         REQUIRE(res);
         const auto res_info = res->info();
         CHECK(res_info.array_size == 1);

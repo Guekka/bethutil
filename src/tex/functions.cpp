@@ -1,4 +1,3 @@
-#include <btu/tex/compression_device.hpp>
 #include <btu/tex/functions.hpp>
 
 namespace btu::tex {
@@ -16,9 +15,7 @@ auto make_transparent_alpha(Texture &&file) -> Result
     return std::move(file);
 }
 
-auto convert(Texture &&file,
-             const DXGI_FORMAT format,
-             [[maybe_unused]] CompressionDevice &dev) -> Result
+auto convert(Texture &&file, const DXGI_FORMAT format) -> Result
 {
     if (auto result = file.convert(format); !result)
         return tl::make_unexpected(result.error());

@@ -2,35 +2,42 @@
 #include <btu/tex/formats.hpp>
 #include <crunch/crnlib.h>
 
+#include "rust_ffi.hpp"
+
 #include <algorithm>
 
 namespace btu::tex {
 using crnlib::dxt_image;
 using crnlib::pixel_format;
 
-static void set_gamma_correction(mipmapped_texture::resample_params &params, const TextureType tex_type)
+static auto crunch_policy(const CrunchTexture &file) -> tl::expected<detail::RustCrunchPolicy, Error>
 {
-    // Diffuse textures are assumed to be sRGB.
-    if (tex_type == TextureType::Diffuse)
-    {
-        params.m_gamma = 2.2F;
-        params.m_srgb  = true;
-    }
-    else
-    {
-        params.m_gamma = 1.0F;
-        params.m_srgb  = false;
-    }
+    auto policy = detail::RustCrunchPolicy{};
+    if (const auto status = btu_tex_crunch_policy(static_cast<std::uint8_t>(file.get_texture_type()), &policy);
+        status != 0)
+        return tl::make_unexpected(detail::rust_error(status));
+    return policy;
+}
+
+static void set_gamma_correction(mipmapped_texture::resample_params &params,
+                                 const detail::RustCrunchPolicy &policy)
+{
+    params.m_gamma = policy.gamma;
+    params.m_srgb = policy.srgb != 0;
 }
 
 auto resize(CrunchTexture &&file, const Dimension dim) -> ResultCrunch
 {
+    const auto policy = crunch_policy(file);
+    if (!policy)
+        return tl::make_unexpected(policy.error());
+
     // Resizes the input texture. If compressed, automatically decompresses it. Removes mipmaps.
     mipmapped_texture::resample_params res_params;
     res_params.m_filter_scale  = 1.0F;
     res_params.m_multithreaded = true;
 
-    set_gamma_correction(res_params, file.get_texture_type());
+    set_gamma_correction(res_params, *policy);
 
     const auto success = file.get().resize(static_cast<crnlib::uint>(dim.w),
                                            static_cast<crnlib::uint>(dim.h),
@@ -46,12 +53,16 @@ auto resize(CrunchTexture &&file, const Dimension dim) -> ResultCrunch
 
 auto generate_mipmaps(CrunchTexture &&file) -> ResultCrunch
 {
+    const auto policy = crunch_policy(file);
+    if (!policy)
+        return tl::make_unexpected(policy.error());
+
     mipmapped_texture::generate_mipmap_params gen_params;
     gen_params.m_multithreaded = true;
     gen_params.m_max_mips      = cCRNMaxLevels;
     gen_params.m_min_mip_size  = 1;
 
-    set_gamma_correction(gen_params, file.get_texture_type());
+    set_gamma_correction(gen_params, *policy);
 
     if (const auto success = file.get().generate_mipmaps(gen_params, true); !success)
     {
@@ -64,6 +75,10 @@ auto generate_mipmaps(CrunchTexture &&file) -> ResultCrunch
 
 auto convert(CrunchTexture &&file, const DXGI_FORMAT format) -> ResultCrunch
 {
+    const auto policy = crunch_policy(file);
+    if (!policy)
+        return tl::make_unexpected(policy.error());
+
     pixel_format crunch_format{};
     switch (format)
     {
@@ -75,17 +90,11 @@ auto convert(CrunchTexture &&file, const DXGI_FORMAT format) -> ResultCrunch
         default: return tl::make_unexpected(Error(TextureErr::BadInput));
     }
 
-    // Default compression arguments.
+    // Rust selects quality policy; this adapter only applies those values to crnlib.
     dxt_image::pack_params pack_params;
-
-    // Larger helper pools produce nondeterministic DXT5 output on the fixtures.
-    // One helper retains two-worker parallelism while keeping the result stable.
-    pack_params.m_num_helper_threads = 1;
-
-    // Disable endpoint caching for best and deterministic results. Time savings are nearly non-existent.
-    pack_params.m_endpoint_caching = false;
-
-    pack_params.m_perceptual = file.get_texture_type() == TextureType::Diffuse;
+    pack_params.m_num_helper_threads = static_cast<crnlib::uint>(policy->helper_threads);
+    pack_params.m_endpoint_caching = policy->endpoint_caching != 0;
+    pack_params.m_perceptual = policy->perceptual != 0;
 
     const auto success = file.get().convert(crunch_format, pack_params);
     if (!success)

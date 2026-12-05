@@ -1,5 +1,4 @@
 #include <btu/common/filesystem.hpp>
-#include <btu/tex/compression_device.hpp>
 #include <btu/tex/dxgi.hpp>
 #include <btu/tex/functions.hpp>
 
@@ -126,7 +125,6 @@ auto encode_basis_bc7f(Texture &&source) -> Result
 auto run_operation(std::string_view operation,
                    const btu::Path &input,
                    std::span<std::byte> bytes,
-                   CompressionDevice &device,
                    PhaseTimings &timings,
                    [[maybe_unused]] std::optional<MippleProfile> &mipple_profile)
     -> tl::expected<std::vector<std::byte>, Error>
@@ -154,19 +152,19 @@ auto run_operation(std::string_view operation,
         if (operation == "mipmaps")
             return generate_mipmaps(std::move(*loaded));
         if (operation == "bc1")
-            return convert(std::move(*loaded), DXGI_FORMAT_BC1_UNORM, device);
+            return convert(std::move(*loaded), DXGI_FORMAT_BC1_UNORM);
         if (operation == "bc2")
-            return convert(std::move(*loaded), DXGI_FORMAT_BC2_UNORM, device);
+            return convert(std::move(*loaded), DXGI_FORMAT_BC2_UNORM);
         if (operation == "bc3")
-            return convert(std::move(*loaded), DXGI_FORMAT_BC3_UNORM, device);
+            return convert(std::move(*loaded), DXGI_FORMAT_BC3_UNORM);
         if (operation == "bc4")
-            return convert(std::move(*loaded), DXGI_FORMAT_BC4_UNORM, device);
+            return convert(std::move(*loaded), DXGI_FORMAT_BC4_UNORM);
         if (operation == "bc5")
-            return convert(std::move(*loaded), DXGI_FORMAT_BC5_UNORM, device);
+            return convert(std::move(*loaded), DXGI_FORMAT_BC5_UNORM);
         if (operation == "bc6")
-            return convert(std::move(*loaded), DXGI_FORMAT_BC6H_UF16, device);
+            return convert(std::move(*loaded), DXGI_FORMAT_BC6H_UF16);
         if (operation == "bc7")
-            return convert(std::move(*loaded), DXGI_FORMAT_BC7_UNORM, device);
+            return convert(std::move(*loaded), DXGI_FORMAT_BC7_UNORM);
 #if BETHUTIL_TEX_BENCH_BASIS_BC7F
         if (operation == "basis-bc7f")
             return encode_basis_bc7f(std::move(*loaded));
@@ -222,7 +220,6 @@ auto main(int argc, char **argv) -> int
         return EXIT_FAILURE;
     }
 
-    CompressionDevice device{CompressionMode::CpuOnly};
     std::vector<double> wall_samples;
     std::vector<double> cpu_samples;
     std::vector<double> load_samples;
@@ -244,7 +241,7 @@ auto main(int argc, char **argv) -> int
         const auto start = std::chrono::steady_clock::now();
         auto timings = PhaseTimings{};
         auto profile = std::optional<MippleProfile>{};
-        auto data = run_operation(operation, input, *input_data, device, timings, profile);
+        auto data = run_operation(operation, input, *input_data, timings, profile);
         const auto end = std::chrono::steady_clock::now();
         const auto cpu_end = std::clock();
         if (!data)

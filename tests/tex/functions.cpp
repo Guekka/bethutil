@@ -50,40 +50,27 @@ TEST_CASE("convert", "[src]")
 {
     SECTION("bc7")
     {
-        SECTION("With compression device")
-        {
-            test_expected_dir(u8"convert", [](auto &&tex) {
-                return btu::tex::convert(std::forward<decltype(tex)>(tex),
-                                         DXGI_FORMAT_BC7_UNORM,
-                                         compression_dev);
-            });
-        }
-        SECTION("Without compression device")
-        {
-            // TODO
-            test_expected_dir(u8"convert2", [](auto &&tex) {
-                return btu::tex::convert(std::forward<decltype(tex)>(tex),
-                                         DXGI_FORMAT_BC7_UNORM,
-                                         compression_dev);
-            });
-        }
+        test_expected_dir(u8"convert", [](auto &&tex) {
+            return btu::tex::convert(std::forward<decltype(tex)>(tex), DXGI_FORMAT_BC7_UNORM);
+        });
+        test_expected_dir(u8"convert2", [](auto &&tex) {
+            return btu::tex::convert(std::forward<decltype(tex)>(tex), DXGI_FORMAT_BC7_UNORM);
+        });
     }
     SECTION("bc1")
     {
         test_expected(u8"convert_bc1", u8"01.dds", [](auto &&tex) {
-            return btu::tex::convert(std::forward<decltype(tex)>(tex), DXGI_FORMAT_BC1_UNORM, compression_dev);
+            return btu::tex::convert(std::forward<decltype(tex)>(tex), DXGI_FORMAT_BC1_UNORM);
         });
     }
 }
 
-TEST_CASE("BC7 CPU fallback preserves single-channel height-map data", "[src]")
+TEST_CASE("BC7 conversion preserves single-channel height-map data", "[src]")
 {
-    GIVEN("a 16x16 R8 height map and a CPU-only compression device")
+    GIVEN("a 16x16 R8 height map")
     {
         constexpr auto source_value           = std::uint8_t{128};
         constexpr auto black_output_threshold = std::uint8_t{64};
-
-        auto cpu_only_dev = btu::tex::CompressionDevice{btu::tex::CompressionMode::CpuOnly};
 
         auto texture = Texture::create(TextureInfo{
             .width = 16,
@@ -101,7 +88,7 @@ TEST_CASE("BC7 CPU fallback preserves single-channel height-map data", "[src]")
 
         WHEN("the height map is converted to BC7 and decompressed to RGBA8")
         {
-            auto converted = btu::tex::convert(std::move(*texture), DXGI_FORMAT_BC7_UNORM, cpu_only_dev);
+            auto converted = btu::tex::convert(std::move(*texture), DXGI_FORMAT_BC7_UNORM);
             REQUIRE(converted);
             CHECK(converted->info().format == DXGI_FORMAT_BC7_UNORM);
             const auto decompressed = converted->mip_rgba8(0, 0);

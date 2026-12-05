@@ -1,4 +1,3 @@
-#include <btu/tex/compression_device.hpp>
 #include <btu/tex/dxgi.hpp>
 #include <btu/tex/optimize.hpp>
 #include <btu/tex/texture.hpp>
@@ -64,7 +63,6 @@ void write_samples(const std::vector<Sample> &samples, double Sample::*field)
 
 auto run_once(const btu::Path &input,
               const btu::Path &output,
-              CompressionDevice &device,
               const Settings &settings) -> tl::expected<Sample, Error>
 {
     auto sample = Sample{};
@@ -80,7 +78,7 @@ auto run_once(const btu::Path &input,
 
     started = std::chrono::steady_clock::now();
     sample.steps = compute_optimization_steps(*texture, settings);
-    auto optimized = optimize(std::move(*texture), sample.steps, device);
+    auto optimized = optimize(std::move(*texture), sample.steps);
     sample.optimize_seconds =
         std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count();
     if (!optimized)
@@ -131,14 +129,13 @@ auto main(int argc, char **argv) -> int
         }
         benchmark_settings.resize = Dimension{.w = resize_width, .h = resize_height};
     }
-    auto device = CompressionDevice{CompressionMode::CpuOnly};
     auto samples = std::vector<Sample>{};
     samples.reserve(runs);
     auto last_sample = std::optional<Sample>{};
 
     for (size_t i = 0; i < warmups + runs; ++i)
     {
-        auto sample = run_once(input, output, device, benchmark_settings);
+        auto sample = run_once(input, output, benchmark_settings);
         if (!sample)
         {
             std::cerr << sample.error() << '\n';

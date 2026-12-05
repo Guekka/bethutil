@@ -228,8 +228,7 @@ auto Settings::get(const Game game) noexcept -> const Settings &
     return defaults[index < defaults.size() ? index : 0];
 }
 
-auto optimize(Texture &&file, OptimizationSteps steps, [[maybe_unused]] CompressionDevice &device) noexcept
-    -> Result
+auto optimize(Texture &&file, OptimizationSteps steps) noexcept -> Result
 {
     const auto rust_steps = to_rust_steps(steps);
     const auto status = btu_tex_apply_optimization(file.tex_, &rust_steps);
@@ -239,8 +238,7 @@ auto optimize(Texture &&file, OptimizationSteps steps, [[maybe_unused]] Compress
 }
 
 auto optimize(CrunchTexture &&file,
-              OptimizationSteps steps,
-              [[maybe_unused]] CompressionDevice &device) noexcept -> ResultCrunch
+              OptimizationSteps steps) noexcept -> ResultCrunch
 {
     const auto info = crunch_info(file);
     const auto rust_steps = to_rust_steps(steps);
