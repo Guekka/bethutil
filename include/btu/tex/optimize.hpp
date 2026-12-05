@@ -8,7 +8,6 @@
 #include "btu/tex/detail/common.hpp"
 #include "btu/tex/dimension.hpp"
 #include "btu/tex/formats.hpp"
-#include "compression_device.hpp"
 
 #include <btu/common/games.hpp>
 #include <btu/common/json.hpp>
@@ -58,10 +57,8 @@ struct OptimizationSteps
     auto operator<=>(const OptimizationSteps &) const noexcept = default;
 };
 
-[[nodiscard]] auto optimize(Texture &&file, OptimizationSteps sets, CompressionDevice &dev) noexcept -> Result;
-[[nodiscard]] auto optimize(CrunchTexture &&file,
-                            OptimizationSteps sets,
-                            CompressionDevice &dev) noexcept -> ResultCrunch;
+[[nodiscard]] auto optimize(Texture &&file, OptimizationSteps sets) noexcept -> Result;
+[[nodiscard]] auto optimize(CrunchTexture &&file, OptimizationSteps sets) noexcept -> ResultCrunch;
 [[nodiscard]] auto compute_optimization_steps(const Texture &file,
                                               const Settings &sets) noexcept -> OptimizationSteps;
 [[nodiscard]] auto compute_optimization_steps(const CrunchTexture &file,

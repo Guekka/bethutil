@@ -104,6 +104,15 @@ struct RustCrunchInfo
     std::uint8_t has_alpha;
 };
 
+struct RustCrunchPolicy
+{
+    float gamma;
+    std::uint8_t srgb;
+    std::uint8_t perceptual;
+    std::uint8_t endpoint_caching;
+    std::uint32_t helper_threads;
+};
+
 using RustCrunchOperation = std::int32_t (*)(void *context,
                                               std::uint8_t operation,
                                               std::size_t width,
@@ -118,6 +127,8 @@ auto btu_tex_load(const std::uint8_t *data, std::size_t len, BtuTexTexture **out
 auto btu_tex_create(btu::tex::detail::RustTextureInfo info, BtuTexTexture **output) -> std::int32_t;
 auto btu_tex_settings_default(std::uint8_t game, btu::tex::detail::RustSettingsOutput *output)
     -> std::int32_t;
+auto btu_tex_crunch_policy(std::uint8_t texture_type,
+                           btu::tex::detail::RustCrunchPolicy *output) -> std::int32_t;
 auto btu_tex_compute_optimization_steps(const BtuTexTexture *texture,
                                         const std::uint8_t *path,
                                         std::size_t path_len,

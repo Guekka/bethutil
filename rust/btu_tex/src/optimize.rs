@@ -5,7 +5,7 @@ use crate::{
     },
     formats::{
         format_has_alpha, format_is_compressed, guess_best_format, BestFormatFor,
-        GuessBestFormatArgs,
+        GuessBestFormatArgs, TextureType,
     },
     Format, Texture, TextureError,
 };
@@ -101,6 +101,28 @@ pub enum CrunchOperation {
     Resize = 0,
     GenerateMipmaps = 1,
     Convert = 2,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CrunchPolicy {
+    pub gamma: f32,
+    pub srgb: u8,
+    pub perceptual: u8,
+    pub endpoint_caching: u8,
+    pub helper_threads: u32,
+}
+
+pub fn crunch_policy(texture_type: u8) -> CrunchPolicy {
+    let is_diffuse = texture_type == TextureType::Diffuse as u8;
+    CrunchPolicy {
+        gamma: if is_diffuse { 2.2 } else { 1.0 },
+        srgb: u8::from(is_diffuse),
+        perceptual: u8::from(is_diffuse),
+        // Keep DXT5 deterministic across input fixtures while retaining two-worker parallelism.
+        endpoint_caching: 0,
+        helper_threads: 1,
+    }
 }
 
 impl Settings {
@@ -452,5 +474,20 @@ mod tests {
                 (CrunchOperation::Convert, 0, 0, 98),
             ]
         );
+    }
+
+    #[test]
+    fn crunch_policy_preserves_diffuse_quality_settings() {
+        let diffuse = crunch_policy(TextureType::Diffuse as u8);
+        assert_eq!(diffuse.gamma, 2.2);
+        assert_eq!(diffuse.srgb, 1);
+        assert_eq!(diffuse.perceptual, 1);
+        assert_eq!(diffuse.endpoint_caching, 0);
+        assert_eq!(diffuse.helper_threads, 1);
+
+        let normal = crunch_policy(TextureType::Normal as u8);
+        assert_eq!(normal.gamma, 1.0);
+        assert_eq!(normal.srgb, 0);
+        assert_eq!(normal.perceptual, 0);
     }
 }

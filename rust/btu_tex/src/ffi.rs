@@ -238,6 +238,18 @@ pub unsafe extern "C" fn btu_tex_settings_default(game: u8, output: *mut Setting
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn btu_tex_crunch_policy(
+    texture_type: u8,
+    output: *mut optimize::CrunchPolicy,
+) -> i32 {
+    if output.is_null() {
+        return STATUS_BAD_INPUT;
+    }
+    *output = optimize::crunch_policy(texture_type);
+    STATUS_OK
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn btu_tex_compute_optimization_steps(
     texture: *const BtuTexTexture,
     path: *const u8,
