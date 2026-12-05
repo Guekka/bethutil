@@ -1,5 +1,7 @@
 # Full `optimize()` pipeline: Rust vs DirectXTex GPU
 
+> Archived run from before the final pure Rust API migration. This measurement used C++ orchestration around the Rust backend, so its timings are not measurements of the current direct Rust API.
+
 ## Results
 
 Each Rust measurement loads a one-mip 4096² BC7 DDS, calls `compute_optimization_steps()` and `optimize()` with `Game::SSE` plus a 2048×2048 resize target, then saves the result. It therefore decompresses BC7, resizes, generates the full mip chain, and recompresses to BC7. DirectXTex uses the same BC7 input with `texconv -gpu 0 -w 2048 -h 2048 -m 0 -f BC7_UNORM`; `-bc q` is the quick-search variant. The table uses `texconv`'s internal `Processing time`, so Wine startup is excluded. Batch timings divide one process's aggregate time across 8 unique input files; this also amortizes D3D11 setup.

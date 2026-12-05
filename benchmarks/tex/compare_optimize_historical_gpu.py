@@ -17,9 +17,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from compare_rust_mipple_api import color_payload
 from generate_api_bench_inputs import write_dds
 from texture_ops_bench import collect_cpu_model, dds_info
+from texture_bench_fixtures import color_payload
 
 
 HISTORICAL_COMMIT = "10e9f468aae8a7e1d443d069d5ae8a4f2b6c6563"
@@ -417,7 +417,7 @@ def write_markdown(path: Path, data: dict[str, Any]) -> None:
             "",
             "## Method",
             "",
-            f"- Historical source revision: {data['method']['historical_source_revision']}. The temporary Release build applies the [GPU-only guard](../historical-gpu-only.patch), which fails when the D3D11 compression callback is unavailable and cannot silently use the CPU BC7 fallback.",
+            f"- Historical source revision: {data['method']['historical_source_revision']}. The archived harness failed if the D3D11 compression callback was unavailable, so it could not silently use the CPU BC7 fallback.",
             f"- The historical app runs under Wine {wine_version} with app-local DXVK DLLs. DXGI reported {data['host']['gpu_adapter']}; the benchmark requires this exact adapter before accepting results.",
             "- DirectXTex GPU compression is used for BC7 encoding. Load, BC7 decode, resize, mip generation, and save are all included in the end-to-end sample.",
             f"- {data['method']['runs']['runs']} measured samples and {data['method']['runs']['warmups']} warmups per workload and backend. Process startup is outside both timers; Wine startup and D3D11 device initialization are outside the historical sample timer.",

@@ -3,19 +3,11 @@ name = "bethutil_tex"
 version = "0.1.0"
 edition = "2021"
 
-[lib]
-crate-type = ["staticlib"]
-
-[features]
-default = []
-mipple-backend = ["dep:mipple"]
-
 [dependencies]
 fast_image_resize = { version = "5.5", features = ["rayon"] }
 image = { version = "0.25", default-features = false, features = ["tga"] }
-image_dds = { version = "0.7.2", default-features = false, features = ["ddsfile", "image", "encode"] }
-intel_tex_2 = "0.4"
-mipple = { version = "0.9.102", default-features = false, optional = true }
+image_dds = { version = "0.7.2", default-features = false, features = ["ddsfile", "image"] }
+libc = "0.2"
 num-traits = "0.2"
 rayon = "1.12"
 texture-compressor = { version = "0.2.4", features = ["parallel"] }

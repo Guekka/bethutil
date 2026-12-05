@@ -31,7 +31,7 @@ Both paths produced 2048x2048 BC7 DDS files with 12 mips and the same 5,592,580-
 
 ## Method
 
-- Historical source revision: 10e9f468aae8a7e1d443d069d5ae8a4f2b6c6563. The temporary Release build applies the [GPU-only guard](../historical-gpu-only.patch), which fails when the D3D11 compression callback is unavailable and cannot silently use the CPU BC7 fallback.
+- Historical source revision: 10e9f468aae8a7e1d443d069d5ae8a4f2b6c6563. The archived harness failed if the D3D11 compression callback was unavailable, so it could not silently use the CPU BC7 fallback.
 - The historical app runs under Wine 11.0 with app-local DXVK DLLs. DXGI reported AMD Radeon 890M Graphics (RADV STRIX1); the benchmark requires this exact adapter before accepting results.
 - DirectXTex GPU compression is used for BC7 encoding. Load, BC7 decode, resize, mip generation, and save are all included in the end-to-end sample.
 - 35 measured samples and 3 warmups per workload and backend. Process startup is outside both timers; Wine startup and D3D11 device initialization are outside the historical sample timer.

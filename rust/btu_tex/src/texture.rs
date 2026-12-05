@@ -1,4 +1,5 @@
 use std::io::Cursor;
+use std::path::Path;
 
 use fast_image_resize::{
     images::{Image, ImageRef},
@@ -9,7 +10,7 @@ use image_dds::{
         AlphaMode, Caps2, D3D10ResourceDimension, D3DFormat, Dds, DxgiFormat, FourCC, HeaderFlags,
         NewD3dParams, NewDxgiParams, PixelFormat, PixelFormatFlags,
     },
-    ImageFormat, Mipmaps, Quality, Surface, SurfaceRgba32Float, SurfaceRgba8,
+    ImageFormat, Surface, SurfaceRgba32Float,
 };
 use num_traits::FromPrimitive;
 use rayon::prelude::*;
@@ -30,6 +31,20 @@ pub enum TextureError {
 }
 
 pub type Result<T> = std::result::Result<T, TextureError>;
+
+impl std::fmt::Display for TextureError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(match self {
+            Self::Unknown => "unknown texture error",
+            Self::BadInput => "unsupported or invalid texture data",
+            Self::MemoryAllocation => "texture memory allocation failed",
+            Self::WriteFailure => "texture write failed",
+            Self::ReadFailure => "texture read failed",
+        })
+    }
+}
+
+impl std::error::Error for TextureError {}
 
 impl From<image_dds::error::SurfaceError> for TextureError {
     fn from(_: image_dds::error::SurfaceError) -> Self {
@@ -73,6 +88,16 @@ pub struct Texture {
 }
 
 impl Texture {
+    pub fn load(path: impl AsRef<Path>) -> Result<Self> {
+        let bytes = std::fs::read(path).map_err(|_| TextureError::ReadFailure)?;
+        Self::from_bytes(&bytes)
+    }
+
+    pub fn save(&self, path: impl AsRef<Path>) -> Result<()> {
+        let bytes = self.to_bytes()?;
+        std::fs::write(path, bytes).map_err(|_| TextureError::WriteFailure)
+    }
+
     pub fn from_bytes(bytes: &[u8]) -> Result<Self> {
         if bytes.starts_with(b"DDS ") {
             let dds = Dds::read(&mut Cursor::new(bytes)).map_err(|_| TextureError::ReadFailure)?;
@@ -294,7 +319,7 @@ impl Texture {
         self.as_surface()?.decode_rgba8().map_err(Into::into)
     }
 
-    fn rgba32f_surface(&self) -> Result<SurfaceRgba32Float<Vec<f32>>> {
+    pub(crate) fn rgba32f_surface(&self) -> Result<SurfaceRgba32Float<Vec<f32>>> {
         self.as_surface()?.decode_rgbaf32().map_err(Into::into)
     }
 
@@ -470,13 +495,6 @@ impl Texture {
     }
 
     pub fn decompress(&mut self) -> Result<()> {
-        #[cfg(feature = "mipple-backend")]
-        if let Some((format, data)) = crate::mipple_backend::decode_texture(self)? {
-            self.data = data;
-            self.set_format(format);
-            return Ok(());
-        }
-
         if !format_is_compressed(self.raw_format) {
             return Err(TextureError::BadInput);
         }
@@ -525,7 +543,6 @@ impl Texture {
     }
 
     pub fn convert(&mut self, target: Format) -> Result<()> {
-        let target_image_format = target.image_format().ok_or(TextureError::BadInput)?;
         if self.raw_format == target as i32 {
             return Ok(());
         }
@@ -533,68 +550,18 @@ impl Texture {
             return Err(TextureError::BadInput);
         }
 
-        #[cfg(feature = "mipple-backend")]
-        if let Some(data) = crate::mipple_backend::encode_texture(self, target)? {
-            self.data = data;
-            self.set_format(target);
-            return Ok(());
-        }
-
-        if let Some(data) = crate::texture_compressor_backend::encode_texture(self, target)? {
-            self.data = data;
-            self.set_format(target);
-            return Ok(());
-        }
-
-        if target.is_bc6() {
-            let encoded = self
-                .rgba32f_surface()?
-                .encode(target_image_format, Quality::Fast, Mipmaps::FromSurface)
-                .map_err(|_| TextureError::BadInput)?;
-            self.data = encoded.data;
-            self.set_format(target);
-            return Ok(());
-        }
-
-        // Intel's BC4 encoder accepts R8 directly. Avoid expanding height maps
-        // to RGBA and immediately extracting the red channel again.
-        if target == Format::Bc4Unorm
-            && self.format == Format::R8Unorm
-            && self.width >= 4
-            && self.height >= 4
-            && self.width % 4 == 0
-            && self.height % 4 == 0
-            && self.depth == 1
-            && self.layers == 1
-            && self.mip_levels == 1
-        {
-            self.data = intel_tex_2::bc4::compress_blocks(&intel_tex_2::RSurface {
-                width: self.width,
-                height: self.height,
-                stride: self.width,
-                data: &self.data,
-            });
-            self.set_format(target);
-            return Ok(());
-        }
-
-        let rgba = self.rgba8_surface()?;
         if target.is_compressed() {
-            let source = SurfaceRgba8 {
-                width: self.width,
-                height: self.height,
-                depth: self.depth,
-                layers: self.layers,
-                mipmaps: self.mip_levels,
-                data: rgba.data,
-            };
-            let encoded = source
-                .encode(target_image_format, Quality::Fast, Mipmaps::FromSurface)
-                .map_err(|_| TextureError::BadInput)?;
-            self.data = encoded.data;
-        } else {
-            self.data = encode_uncompressed(target, &rgba.data)?;
+            if let Some(data) = crate::texture_compressor_backend::encode_texture(self, target)? {
+                self.data = data;
+                self.set_format(target);
+                return Ok(());
+            }
+            return Err(TextureError::BadInput);
         }
+
+        target.image_format().ok_or(TextureError::BadInput)?;
+        let rgba = self.rgba8_surface()?;
+        self.data = encode_uncompressed(target, &rgba.data)?;
         self.set_format(target);
         Ok(())
     }
@@ -610,39 +577,6 @@ impl Texture {
             let rgba = self.rgba8_surface()?;
             self.data = rgba.data;
             self.set_format(Format::Rgba8Unorm);
-        }
-
-        #[cfg(feature = "mipple-backend")]
-        if width == (self.width / 2).max(1)
-            && height == (self.height / 2).max(1)
-            && crate::mipple_backend::supports_uncompressed(self.format)
-        {
-            let mut data = Vec::new();
-            let mut supported = true;
-            for layer in 0..self.layers {
-                let source = self.mip_data(layer, 0)?;
-                if let Some(resized) = crate::mipple_backend::downsample_2x(
-                    self.format,
-                    self.width,
-                    self.height,
-                    source,
-                ) {
-                    data.extend_from_slice(&resized);
-                } else {
-                    supported = false;
-                    break;
-                }
-            }
-            if supported {
-                self.width = width;
-                self.height = height;
-                self.mip_levels = 1;
-                self.data = data;
-                if height != 1 && self.resource_dimension == D3D10ResourceDimension::Texture1D {
-                    self.resource_dimension = D3D10ResourceDimension::Texture2D;
-                }
-                return Ok(());
-            }
         }
 
         let pixel_type = self.pixel_type().ok_or(TextureError::BadInput)?;
@@ -682,35 +616,6 @@ impl Texture {
             let rgba = self.rgba8_surface()?;
             self.data = rgba.data;
             self.set_format(Format::Rgba8Unorm);
-        }
-
-        #[cfg(feature = "mipple-backend")]
-        if crate::mipple_backend::supports_uncompressed(self.format) {
-            let mip_levels = mip_count(self.width.max(self.height));
-            let mut data = Vec::new();
-            let mut supported = true;
-            for layer in 0..self.layers {
-                let source = self.mip_data(layer, 0)?;
-                if let Some(chain) =
-                    crate::mipple_backend::mip_chain(self.format, self.width, self.height, source)
-                {
-                    if chain.len() != mip_levels as usize {
-                        supported = false;
-                        break;
-                    }
-                    for mip in chain {
-                        data.extend_from_slice(&mip);
-                    }
-                } else {
-                    supported = false;
-                    break;
-                }
-            }
-            if supported {
-                self.mip_levels = mip_levels;
-                self.data = data;
-                return Ok(());
-            }
         }
 
         let pixel_type = self.pixel_type().ok_or(TextureError::BadInput)?;
@@ -1155,33 +1060,24 @@ mod tests {
 
     #[test]
     fn bc6h_decompression_and_recompression_preserve_hdr_range() {
-        let source = image_dds::SurfaceRgba32Float {
-            width: 4,
-            height: 4,
-            depth: 1,
-            layers: 1,
-            mipmaps: 1,
-            data: [4.0, 2.0, 1.0, 1.0].repeat(16),
-        };
-        let encoded = source
-            .encode(
-                ImageFormat::BC6hRgbUfloat,
-                Quality::Fast,
-                Mipmaps::Disabled,
-            )
-            .unwrap();
         let mut texture = Texture::create(TextureInfo {
             width: 4,
             height: 4,
             depth: 1,
             array_size: 1,
             mip_levels: 1,
-            format: Format::Bc6hUf16 as i32,
+            format: Format::R32G32B32A32Float as i32,
             ..TextureInfo::default()
         })
         .unwrap();
-        texture.data = encoded.data;
+        for pixel in texture.data.chunks_exact_mut(16) {
+            pixel[..4].copy_from_slice(&4.0f32.to_le_bytes());
+            pixel[4..8].copy_from_slice(&2.0f32.to_le_bytes());
+            pixel[8..12].copy_from_slice(&1.0f32.to_le_bytes());
+            pixel[12..16].copy_from_slice(&1.0f32.to_le_bytes());
+        }
 
+        texture.convert(Format::Bc6hUf16).unwrap();
         texture.decompress().unwrap();
         assert_eq!(texture.format, Format::R32G32B32A32Float);
         assert!(rgba32f_red_max(&texture) > 1.0);

@@ -19,8 +19,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from compare_rust_mipple_api import color_payload
 from generate_api_bench_inputs import write_dds
+from texture_bench_fixtures import color_payload
 from texture_ops_bench import collect_cpu_model, dds_info, parse_internal_seconds
 
 
@@ -412,7 +412,7 @@ def write_markdown(path: Path, data: dict[str, Any]) -> None:
             "- The C++ benchmark was built with CMake Release (`-O3 -DNDEBUG`) and the Rust library with Cargo `--release`; sanitizer and coverage instrumentation were disabled. This workspace also needed warning-only suppressions for unrelated BSA/NIF `-Werror` diagnostics.",
             f"- Sample counts: Rust {data['method']['runs']['rust']} measured runs with {data['method']['runs']['rust_warmups']} warmups; DirectXTex {data['method']['runs']['directx_single']} single-file runs after {single_warmups} {warmup_word}, plus {data['method']['runs']['directx_batch']} batch runs of {data['method']['runs']['batch_files']} files.",
             f"- DirectXTex runs Microsoft's `texconv.exe` under Wine with DXVK. The script requires a `Using DirectCompute ...` line on every measured call and records the reported adapter. Single-file numbers are per invocation; batch numbers process {batch_files} byte-identical copies in one process. External process wall times are preserved in JSON but include Wine startup and are not used in the table.",
-            "- This checkout's `optimize()` implementation is C++ orchestration over the Rust texture backend. The DirectXTex GPU figures therefore come from the equivalent `texconv` command line, not a DirectXTex implementation inside this checkout.",
+            "- This checkout's `optimize()` implementation runs directly in the Rust `bethutil_tex` crate. The DirectXTex GPU figures come from the equivalent `texconv` command line.",
             "- Fixtures are deterministic 4096² synthetic gradient/grain inputs with varying-alpha and opaque variants. They are encoded to a single-mip BC7 DDS once before timing; the same compressed bytes feed Rust and DirectXTex. They are useful for repeatable comparison but are not production textures.",
             "",
             f"Host: {data['host']['cpu']}; {data['host']['logical_cpus']} logical CPUs; {data['host']['gpu_adapter']}; Wine {data['host']['wine_version'].removeprefix('wine-')}.",
@@ -473,10 +473,7 @@ def main() -> int:
             fixture_encode = run_json(
                 [str(args.api_bench), "bc7", str(rgba_input), "1", "0", str(input_path)], env
             )
-            if fixture_encode.get("operation") != "bc7" or fixture_encode.get("backend") not in (
-                "rust-default",
-                "mipple",
-            ):
+            if fixture_encode.get("operation") != "bc7" or fixture_encode.get("backend") != "rust-default":
                 raise RuntimeError(f"could not prepare BC7 input fixture: {fixture_encode}")
             input_summary = dds_summary(input_path)
             if (input_summary["width"], input_summary["height"], input_summary["mip_levels"], input_summary["format"]) != (
@@ -547,7 +544,7 @@ def main() -> int:
                 decoded_path = work / name / "decoded" / f"{backend}.dds"
                 decoder_result = decode_dds(args.api_bench, source, decoded_path, env)
                 decoded[backend] = decoded_path
-                if decoder_result.get("backend") not in ("rust-default", "mipple"):
+                if decoder_result.get("backend") != "rust-default":
                     raise RuntimeError(f"unexpected decoder benchmark backend: {decoder_result}")
 
             results[name] = {

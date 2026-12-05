@@ -1,7 +1,7 @@
 set(ROOT_DIR "${CMAKE_CURRENT_SOURCE_DIR}/..")
 
 set(INCLUDE_DIR "${ROOT_DIR}/tests")
-set(HEADER_FILES "${INCLUDE_DIR}/bsa/utils.hpp" "${INCLUDE_DIR}/tex/utils.hpp")
+set(HEADER_FILES "${INCLUDE_DIR}/bsa/utils.hpp")
 
 set(SOURCE_DIR "${ROOT_DIR}/tests")
 set(SOURCE_FILES
@@ -22,11 +22,7 @@ set(SOURCE_FILES
     "${SOURCE_DIR}/modmanager/mod_manager.cpp"
     "${SOURCE_DIR}/nif/functions.cpp"
     "${SOURCE_DIR}/nif/optimize.cpp"
-    "${SOURCE_DIR}/nif/utils.hpp"
-    "${SOURCE_DIR}/tex/formats.cpp"
-    "${SOURCE_DIR}/tex/functions.cpp"
-    "${SOURCE_DIR}/tex/optimize.cpp"
-    "${SOURCE_DIR}/tex/crunch.cpp")
+    "${SOURCE_DIR}/nif/utils.hpp")
 
 if("${BETHUTIL_BUILD_EXAMPLES}")
   list(APPEND SOURCE_FILES)
@@ -85,11 +81,21 @@ acquire_test("nif_corrupted")
 acquire_test("read_file")
 acquire_test("nif_memory_io")
 acquire_test("tex_memory_io")
-acquire_test("crunch")
 acquire_test("crunch_resize")
 acquire_test("crunch_mipmaps")
 acquire_test("crunch_compress_dxt1")
 acquire_test("crunch_compress_dxt5")
+
+find_program(CARGO_EXECUTABLE cargo REQUIRED)
+add_test(
+  NAME bethutil_tex_rust_tests
+  COMMAND "${CARGO_EXECUTABLE}" test --locked --manifest-path
+          "${ROOT_DIR}/rust/btu_tex/Cargo.toml")
+set_tests_properties(
+  bethutil_tex_rust_tests
+  PROPERTIES WORKING_DIRECTORY "${ROOT_DIR}/rust/btu_tex"
+             ENVIRONMENT
+               "BETHUTIL_TEX_TEST_DATA_DIR=${CMAKE_CURRENT_BINARY_DIR};CARGO_TARGET_DIR=${CMAKE_CURRENT_BINARY_DIR}/rust-target")
 
 if("${BETHUTIL_BUILD_EXAMPLES}")
   target_include_directories(tests PRIVATE "${ROOT_DIR}/examples")

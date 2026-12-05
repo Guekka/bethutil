@@ -1,41 +1,29 @@
-add_executable(texture_api_bench texture_api_bench.cpp)
-target_link_libraries(texture_api_bench PRIVATE btu::btu)
+find_program(CARGO_EXECUTABLE cargo REQUIRED)
 
-add_executable(texture_optimize_bench texture_optimize_bench.cpp)
-target_link_libraries(texture_optimize_bench PRIVATE btu::btu)
+set(RUST_CRATE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../rust/btu_tex")
+set(RUST_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/rust-target")
+file(GLOB_RECURSE RUST_TEX_SOURCES CONFIGURE_DEPENDS
+     "${RUST_CRATE_DIR}/src/*.rs" "${RUST_CRATE_DIR}/examples/*.rs")
+list(APPEND RUST_TEX_SOURCES
+     "${RUST_CRATE_DIR}/Cargo.toml" "${RUST_CRATE_DIR}/Cargo.lock")
 
-if(BETHUTIL_TEX_MIPPLE_BACKEND)
-  target_compile_definitions(texture_api_bench PRIVATE BETHUTIL_TEX_BENCH_MIPPLE=1)
-  target_compile_definitions(texture_optimize_bench PRIVATE BETHUTIL_TEX_BENCH_MIPPLE=1)
-else()
-  target_compile_definitions(texture_api_bench PRIVATE BETHUTIL_TEX_BENCH_MIPPLE=0)
-  target_compile_definitions(texture_optimize_bench PRIVATE BETHUTIL_TEX_BENCH_MIPPLE=0)
-endif()
+function(add_rust_tex_benchmark target example)
+  set(output "${CMAKE_CURRENT_BINARY_DIR}/${target}${CMAKE_EXECUTABLE_SUFFIX}")
+  set(cargo_output
+      "${RUST_TARGET_DIR}/release/examples/${example}${CMAKE_EXECUTABLE_SUFFIX}")
+  add_custom_command(
+    OUTPUT "${output}"
+    COMMAND
+      "${CMAKE_COMMAND}" -E env "CARGO_TARGET_DIR=${RUST_TARGET_DIR}"
+      "${CARGO_EXECUTABLE}" build --locked --release --example "${example}"
+      --manifest-path "${RUST_CRATE_DIR}/Cargo.toml"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${cargo_output}" "${output}"
+    DEPENDS ${RUST_TEX_SOURCES}
+    WORKING_DIRECTORY "${RUST_CRATE_DIR}"
+    COMMENT "Building Rust texture benchmark ${target}"
+    VERBATIM)
+  add_custom_target("${target}_build" DEPENDS "${output}")
+endfunction()
 
-set(BASISU_SOURCE_DIR "" CACHE PATH "Basis Universal source tree for the optional bc7f benchmark")
-set(BASISU_ENCODER_LIBRARY "" CACHE FILEPATH "Basis Universal libbasisu_encoder.a for the optional bc7f benchmark")
-if(BASISU_SOURCE_DIR OR BASISU_ENCODER_LIBRARY)
-  if(NOT BASISU_SOURCE_DIR OR NOT BASISU_ENCODER_LIBRARY)
-    message(FATAL_ERROR "Set both BASISU_SOURCE_DIR and BASISU_ENCODER_LIBRARY to enable the bc7f benchmark")
-  endif()
-
-  find_package(OpenMP REQUIRED COMPONENTS CXX)
-  find_package(Threads REQUIRED)
-  add_executable(texture_api_bench_basis texture_api_bench.cpp)
-  target_include_directories(texture_api_bench_basis PRIVATE "${BASISU_SOURCE_DIR}/transcoder")
-  target_compile_definitions(
-    texture_api_bench_basis
-    PRIVATE BETHUTIL_TEX_BENCH_BASIS_BC7F=1
-            BASISD_SUPPORT_KTX2_ZSTD=1
-            BASISU_DISABLE_ANDROID_ASTC_DECOMP=0
-            BASISU_SUPPORT_ASTCENC=0
-            BASISU_USE_WUFFS_LDR_LOADER=1
-            BASISU_SUPPORT_SSE=1)
-  target_compile_options(
-    texture_api_bench_basis
-    PRIVATE "$<$<CXX_COMPILER_ID:GNU,Clang>:-msse4.1>"
-            "$<$<CXX_COMPILER_ID:GNU,Clang>:-fno-strict-aliasing>")
-  target_link_libraries(
-    texture_api_bench_basis
-    PRIVATE btu::btu "${BASISU_ENCODER_LIBRARY}" OpenMP::OpenMP_CXX Threads::Threads)
-endif()
+add_rust_tex_benchmark(texture_api_bench texture_api_bench)
+add_rust_tex_benchmark(texture_optimize_bench texture_optimize_bench)

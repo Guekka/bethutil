@@ -1,0 +1,260 @@
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+
+use bethutil_tex::{
+    compute_texture_steps,
+    dimension::{compute_resize_dimension_ratio, Dimension, ResizeRatio},
+    format::Format,
+    formats::BestFormatFor,
+    optimize::{ResizeSpec, Settings},
+    optimize_texture,
+    texture::mse,
+    Texture, TextureError,
+};
+
+fn fixture_root() -> Option<PathBuf> {
+    std::env::var_os("BETHUTIL_TEX_TEST_DATA_DIR").map(PathBuf::from)
+}
+
+fn dds_files(directory: &Path) -> std::io::Result<Vec<PathBuf>> {
+    let mut files = Vec::new();
+    if !directory.exists() {
+        return Ok(files);
+    }
+    for entry in fs::read_dir(directory)? {
+        let path = entry?.path();
+        if path.is_dir() {
+            files.extend(dds_files(&path)?);
+        } else if path
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("dds"))
+        {
+            files.push(path);
+        }
+    }
+    files.sort();
+    Ok(files)
+}
+
+fn assert_same_layout(left: &Texture, right: &Texture) {
+    let left = left.info();
+    let right = right.info();
+    assert_eq!(left.width, right.width);
+    assert_eq!(left.height, right.height);
+    assert_eq!(left.depth, right.depth);
+    assert_eq!(left.array_size, right.array_size);
+    assert_eq!(left.mip_levels, right.mip_levels);
+    assert_eq!(left.format, right.format);
+    assert_eq!(left.alpha_mode, right.alpha_mode);
+    assert_eq!(left.is_cubemap, right.is_cubemap);
+}
+
+fn assert_expected(
+    root: &str,
+    name: &str,
+    mut operation: impl FnMut(&mut Texture, &Path) -> Result<(), TextureError>,
+) {
+    let Some(fixture_root) = fixture_root() else {
+        eprintln!("fixture checks need BETHUTIL_TEX_TEST_DATA_DIR; skipping {name}");
+        return;
+    };
+    let input_root = fixture_root.join(root).join("in");
+    let expected_root = fixture_root.join(root).join("expected");
+    let inputs = dds_files(&input_root).expect("enumerate input fixtures");
+    assert!(
+        !inputs.is_empty(),
+        "no DDS fixtures under {}",
+        input_root.display()
+    );
+
+    for input_path in inputs {
+        let relative = input_path.strip_prefix(&input_root).unwrap();
+        let expected_path = expected_root.join(relative);
+        let mut output = Texture::load(&input_path).expect("load input DDS");
+        operation(&mut output, &input_path).expect("run texture operation");
+        let expected = Texture::load(&expected_path).expect("load expected DDS");
+        assert_same_layout(&output, &expected);
+        let error = mse(&output, &expected).expect("compare texture output");
+        assert!(
+            error <= 0.002,
+            "{name}: {} MSE was {error}",
+            relative.display()
+        );
+    }
+}
+
+#[test]
+fn legacy_processing_outputs_remain_compatible() {
+    assert_expected("decompress", "decompress", |texture, _| {
+        texture.decompress()
+    });
+    assert_expected(
+        "make_transparent_alpha",
+        "make_transparent_alpha",
+        |texture, _| texture.make_transparent_alpha(),
+    );
+    assert_expected("convert", "convert to BC7", |texture, _| {
+        texture.convert(Format::Bc7Unorm)
+    });
+    assert_expected("convert2", "convert2 to BC7", |texture, _| {
+        texture.convert(Format::Bc7Unorm)
+    });
+    assert_expected("generate_mipmaps", "generate mipmaps", |texture, _| {
+        texture.generate_mipmaps()
+    });
+    assert_expected("resize", "resize", |texture, _| {
+        let target = compute_resize_dimension_ratio(
+            Dimension {
+                w: texture.width as usize,
+                h: texture.height as usize,
+            },
+            ResizeRatio {
+                ratio: 3,
+                min: Dimension { w: 200, h: 200 },
+            },
+        );
+        texture.resize(target.w as u32, target.h as u32)
+    });
+
+    let Some(root) = fixture_root() else {
+        eprintln!("fixture checks need BETHUTIL_TEX_TEST_DATA_DIR; skipping BC1 fixture");
+        return;
+    };
+    let path = root.join("convert_bc1/in/01.dds");
+    let mut texture = Texture::load(path).expect("load BC1 input fixture");
+    texture.convert(Format::Bc1Unorm).expect("convert to BC1");
+    let expected =
+        Texture::load(root.join("convert_bc1/expected/01.dds")).expect("load BC1 expected fixture");
+    assert_same_layout(&texture, &expected);
+    assert!(mse(&texture, &expected).unwrap() <= 0.002);
+}
+
+fn assert_crunch_compression_quality(dataset: &str, name: &str, format: Format) {
+    let Some(root) = fixture_root() else {
+        eprintln!("fixture checks need BETHUTIL_TEX_TEST_DATA_DIR; skipping {dataset}");
+        return;
+    };
+    let input_path = root.join(dataset).join("in").join(name);
+    let input =
+        Texture::load(&input_path).unwrap_or_else(|error| panic!("load {dataset} input: {error}"));
+    let crunch = Texture::load(root.join(dataset).join("expected").join(name))
+        .unwrap_or_else(|error| panic!("load {dataset} Crunch output: {error}"));
+    let mut rust = Texture::load(input_path)
+        .unwrap_or_else(|error| panic!("load {dataset} input for Rust: {error}"));
+    rust.convert(format)
+        .unwrap_or_else(|error| panic!("encode {dataset} as {format:?}: {error}"));
+
+    assert_same_layout(&rust, &crunch);
+    let crunch_mse = mse(&input, &crunch).expect("measure Crunch error against source");
+    let rust_mse = mse(&input, &rust).expect("measure Rust error against source");
+    let relative_mse = rust_mse / crunch_mse;
+    let output_mse = mse(&rust, &crunch).expect("compare decoded Crunch and Rust output");
+    eprintln!(
+        "{dataset}: Rust/Crunch source MSE ratio {relative_mse:.5}; Rust MSE {rust_mse:.8}, Crunch MSE {crunch_mse:.8}, output agreement MSE {output_mse:.8}"
+    );
+    assert!(
+        relative_mse <= 1.012,
+        "{dataset}: Rust error is {:.3}% of Crunch error (Rust {rust_mse:.8}, Crunch {crunch_mse:.8})",
+        relative_mse * 100.0
+    );
+}
+
+#[test]
+fn rust_bc1_and_bc3_match_crunch_fixture_quality() {
+    assert_crunch_compression_quality("crunch_compress_dxt1", "rock.dds", Format::Bc1Unorm);
+    assert_crunch_compression_quality("crunch_compress_dxt5", "rock_n.dds", Format::Bc3Unorm);
+}
+
+#[test]
+fn rust_resize_and_mipmap_outputs_match_crunch_references() {
+    assert_expected("crunch_mipmaps", "Crunch mipmaps", |texture, _| {
+        texture.generate_mipmaps()
+    });
+    assert_expected("crunch_resize", "Crunch resize", |texture, _| {
+        let target = compute_resize_dimension_ratio(
+            Dimension {
+                w: texture.width as usize,
+                h: texture.height as usize,
+            },
+            ResizeRatio {
+                ratio: 3,
+                min: Dimension { w: 200, h: 200 },
+            },
+        );
+        texture.resize(target.w as u32, target.h as u32)
+    });
+}
+
+#[test]
+fn legacy_optimize_pipeline_output_remains_compatible() {
+    let Some(root) = fixture_root() else {
+        eprintln!("fixture checks need BETHUTIL_TEX_TEST_DATA_DIR; skipping optimize fixtures");
+        return;
+    };
+    let input_root = root.join("optimize/in");
+    let expected_root = root.join("optimize/expected");
+    let inputs = dds_files(&input_root).expect("enumerate optimize fixtures");
+    assert!(
+        !inputs.is_empty(),
+        "no DDS fixtures under {}",
+        input_root.display()
+    );
+
+    let mut settings = Settings::for_game(4);
+    settings.output_format = BestFormatFor {
+        uncompressed: Format::Bgra8Unorm as i32,
+        uncompressed_without_alpha: Format::Rgba8Unorm as i32,
+        compressed: Format::Bc7Unorm as i32,
+        compressed_without_alpha: Format::Bc1Unorm as i32,
+    };
+    settings.use_format_whitelist = true;
+    settings.allowed_formats = vec![Format::Bc7Unorm as i32, Format::Rgba8Unorm as i32];
+    settings.compress = true;
+    settings.mipmaps = true;
+    settings.resize = ResizeSpec::Target(Dimension { w: 128, h: 128 });
+
+    for input_path in inputs {
+        let relative = input_path.strip_prefix(&input_root).unwrap();
+        let expected_path = expected_root.join(relative);
+        let mut texture = Texture::load(&input_path).expect("load optimize input");
+        let path_bytes = input_path.to_string_lossy();
+        let steps = compute_texture_steps(&texture, path_bytes.as_bytes(), &settings);
+        optimize_texture(&mut texture, steps).expect("run optimize pipeline");
+        let expected = Texture::load(&expected_path).expect("load optimize expected output");
+        assert_same_layout(&texture, &expected);
+        let error = mse(&texture, &expected).expect("compare optimized texture");
+        assert!(
+            error <= 0.002,
+            "optimize: {} MSE was {error}",
+            relative.display()
+        );
+    }
+}
+
+#[test]
+fn load_save_and_memory_io_match_for_fixture() {
+    let Some(root) = fixture_root() else {
+        eprintln!("fixture checks need BETHUTIL_TEX_TEST_DATA_DIR; skipping memory I/O");
+        return;
+    };
+    let input_path = root.join("tex_memory_io/in/tex.dds");
+    let raw = fs::read(&input_path).expect("read memory I/O fixture");
+    let from_memory = Texture::from_bytes(&raw).expect("load fixture from memory");
+    let from_file = Texture::load(&input_path).expect("load fixture from disk");
+    assert_eq!(from_memory, from_file);
+
+    let output_path = std::env::temp_dir().join(format!(
+        "bethutil-tex-rust-memory-io-{}.dds",
+        std::process::id()
+    ));
+    from_memory
+        .save(&output_path)
+        .expect("save fixture to disk");
+    let saved_to_file = fs::read(&output_path).expect("read saved fixture");
+    let saved_to_memory = from_memory.to_bytes().expect("serialize fixture to memory");
+    let _ = fs::remove_file(output_path);
+    assert_eq!(saved_to_file, saved_to_memory);
+}
