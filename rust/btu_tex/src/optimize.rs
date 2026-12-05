@@ -5,7 +5,7 @@ use crate::{
     },
     formats::{
         format_has_alpha, format_is_compressed, guess_best_format, BestFormatFor,
-        GuessBestFormatArgs, TextureType,
+        GuessBestFormatArgs,
     },
     Format, Texture, TextureError,
 };
@@ -29,100 +29,13 @@ pub struct Settings {
     pub landscape_textures: Vec<Vec<u8>>,
 }
 
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct OptimizationSteps {
-    pub has_resize: u8,
-    pub resize_width: usize,
-    pub resize_height: usize,
-    pub add_transparent_alpha: u8,
-    pub mipmaps: u8,
+    pub resize: Option<Dimension>,
+    pub add_transparent_alpha: bool,
+    pub mipmaps: bool,
     pub best_format: i32,
-    pub convert: u8,
-}
-
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct StringView {
-    pub data: *const u8,
-    pub len: usize,
-}
-
-#[repr(C)]
-pub struct SettingsView {
-    pub game: u8,
-    pub compress: u8,
-    pub resize_kind: u8,
-    pub resize_ratio: u8,
-    pub resize_width: usize,
-    pub resize_height: usize,
-    pub resize_min_width: usize,
-    pub resize_min_height: usize,
-    pub mipmaps: u8,
-    pub use_format_whitelist: u8,
-    pub allowed_formats: *const i32,
-    pub allowed_formats_len: usize,
-    pub output_format: BestFormatFor,
-    pub landscape_textures: *const StringView,
-    pub landscape_textures_len: usize,
-}
-
-#[repr(C)]
-#[derive(Clone, Copy, Default)]
-pub struct SettingsOutput {
-    pub game: u8,
-    pub compress: u8,
-    pub resize_kind: u8,
-    pub resize_ratio: u8,
-    pub resize_width: usize,
-    pub resize_height: usize,
-    pub resize_min_width: usize,
-    pub resize_min_height: usize,
-    pub mipmaps: u8,
-    pub use_format_whitelist: u8,
-    pub allowed_formats: [i32; 8],
-    pub allowed_formats_len: usize,
-    pub output_format: BestFormatFor,
-}
-
-#[derive(Clone, Copy, Debug, Default)]
-pub struct CrunchInfo {
-    pub width: usize,
-    pub height: usize,
-    pub mip_levels: u32,
-    pub format: i32,
-    pub is_packed: bool,
-    pub has_alpha: bool,
-}
-
-#[repr(u8)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CrunchOperation {
-    Resize = 0,
-    GenerateMipmaps = 1,
-    Convert = 2,
-}
-
-#[repr(C)]
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct CrunchPolicy {
-    pub gamma: f32,
-    pub srgb: u8,
-    pub perceptual: u8,
-    pub endpoint_caching: u8,
-    pub helper_threads: u32,
-}
-
-pub fn crunch_policy(texture_type: u8) -> CrunchPolicy {
-    let is_diffuse = texture_type == TextureType::Diffuse as u8;
-    CrunchPolicy {
-        gamma: if is_diffuse { 2.2 } else { 1.0 },
-        srgb: u8::from(is_diffuse),
-        perceptual: u8::from(is_diffuse),
-        // Keep DXT5 deterministic across input fixtures while retaining two-worker parallelism.
-        endpoint_caching: 0,
-        helper_threads: 1,
-    }
+    pub convert: bool,
 }
 
 impl Settings {
@@ -167,7 +80,7 @@ pub fn compute_texture_steps(
     result.convert = conversion_required(texture, path, settings);
 
     if settings.compress && !format_is_compressed(info.format) {
-        result.convert = 1;
+        result.convert = true;
     }
 
     let dim = Dimension {
@@ -176,63 +89,24 @@ pub fn compute_texture_steps(
     };
     if let Some(target) = target_dimensions(dim, &settings.resize) {
         if target != dim {
-            result.has_resize = 1;
-            result.resize_width = target.w;
-            result.resize_height = target.h;
+            result.resize = Some(target);
         }
     }
 
     if settings.game == 4 && transparent_alpha_required(texture, path, settings) {
-        result.add_transparent_alpha = 1;
+        result.add_transparent_alpha = true;
     }
 
     let optimal_mips = optimal_mip_count(dim) == info.mip_levels as usize;
-    if (settings.mipmaps && !optimal_mips) || (info.mip_levels > 1 && result.has_resize != 0) {
-        result.mipmaps = 1;
-    }
+    result.mipmaps =
+        (settings.mipmaps && !optimal_mips) || (info.mip_levels > 1 && result.resize.is_some());
 
     result.best_format = best_output_format(
         texture.raw_format,
         texture.alpha_all_opaque().unwrap_or(false),
         dim,
         settings,
-        result.add_transparent_alpha != 0,
-    );
-    result
-}
-
-pub fn compute_crunch_steps(
-    info: CrunchInfo,
-    path: &[u8],
-    settings: &Settings,
-) -> OptimizationSteps {
-    let mut result = OptimizationSteps::default();
-    let dim = Dimension {
-        w: info.width,
-        h: info.height,
-    };
-
-    if let Some(target) = target_dimensions(dim, &settings.resize) {
-        if target != dim {
-            result.has_resize = 1;
-            result.resize_width = target.w;
-            result.resize_height = target.h;
-        }
-    }
-
-    if settings.mipmaps || (info.mip_levels > 1 && result.has_resize != 0) {
-        result.mipmaps = 1;
-    }
-
-    result.convert = u8::from(is_tga(path) || (settings.compress && !info.is_packed));
-    result.best_format = guess_best_format(
-        info.format,
-        settings.output_format,
-        GuessBestFormatArgs {
-            opaque_alpha: !info.has_alpha,
-            allow_compressed: settings.compress && can_be_compressed(dim),
-            force_alpha: false,
-        },
+        result.add_transparent_alpha,
     );
     result
 }
@@ -242,22 +116,21 @@ pub fn optimize_texture(
     steps: OptimizationSteps,
 ) -> crate::texture::Result<()> {
     let must_decompress = format_is_compressed(texture.raw_format);
-    let should_convert =
-        steps.convert != 0 || must_decompress || !format_has_alpha(steps.best_format);
+    let should_convert = steps.convert || must_decompress || !format_has_alpha(steps.best_format);
 
     if must_decompress {
         texture.decompress()?;
     }
-    if steps.has_resize != 0 {
-        if steps.resize_width > u32::MAX as usize || steps.resize_height > u32::MAX as usize {
+    if let Some(resize) = steps.resize {
+        if resize.w > u32::MAX as usize || resize.h > u32::MAX as usize {
             return Err(TextureError::BadInput);
         }
-        texture.resize(steps.resize_width as u32, steps.resize_height as u32)?;
+        texture.resize(resize.w as u32, resize.h as u32)?;
     }
-    if steps.add_transparent_alpha != 0 {
+    if steps.add_transparent_alpha {
         texture.make_transparent_alpha()?;
     }
-    if steps.mipmaps != 0 {
+    if steps.mipmaps {
         texture.generate_mipmaps()?;
     }
 
@@ -270,39 +143,14 @@ pub fn optimize_texture(
     Ok(())
 }
 
-pub fn apply_crunch_optimization(
-    info: CrunchInfo,
-    steps: OptimizationSteps,
-    mut operation: impl FnMut(CrunchOperation, usize, usize, i32) -> crate::texture::Result<()>,
-) -> crate::texture::Result<()> {
-    let must_decompress = info.is_packed && (steps.has_resize != 0 || steps.mipmaps != 0);
-    let should_convert = steps.convert != 0 || must_decompress;
-
-    if steps.has_resize != 0 {
-        operation(
-            CrunchOperation::Resize,
-            steps.resize_width,
-            steps.resize_height,
-            steps.best_format,
-        )?;
-    }
-    if steps.mipmaps != 0 {
-        operation(CrunchOperation::GenerateMipmaps, 0, 0, steps.best_format)?;
-    }
-    if should_convert {
-        operation(CrunchOperation::Convert, 0, 0, steps.best_format)?;
-    }
-    Ok(())
-}
-
-fn conversion_required(texture: &Texture, path: &[u8], settings: &Settings) -> u8 {
+fn conversion_required(texture: &Texture, path: &[u8], settings: &Settings) -> bool {
     let forbidden =
         settings.use_format_whitelist && !settings.allowed_formats.contains(&texture.raw_format);
     let info = texture.info();
     let bad_cubemap = info.is_cubemap != 0
         && !format_is_compressed(info.format)
         && (info.alpha_mode == 3 || !format_has_alpha(info.format));
-    u8::from(forbidden || bad_cubemap || is_tga(path))
+    forbidden || bad_cubemap || is_tga(path)
 }
 
 fn transparent_alpha_required(texture: &Texture, path: &[u8], settings: &Settings) -> bool {
@@ -392,6 +240,43 @@ fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{
+        dimension::Dimension, format::Format, formats::BestFormatFor, texture::TextureInfo,
+    };
+
+    fn make_texture(
+        width: u32,
+        height: u32,
+        format: Format,
+        array_size: u32,
+        mip_levels: u32,
+    ) -> Texture {
+        Texture::create(TextureInfo {
+            width,
+            height,
+            depth: 1,
+            array_size,
+            mip_levels,
+            format: format as i32,
+            ..TextureInfo::default()
+        })
+        .unwrap()
+    }
+
+    fn bare_settings() -> Settings {
+        let mut settings = Settings::for_game(4);
+        settings.compress = false;
+        settings.resize = ResizeSpec::None;
+        settings.mipmaps = false;
+        settings.use_format_whitelist = false;
+        settings.output_format = BestFormatFor {
+            uncompressed: Format::Rgba8Unorm as i32,
+            uncompressed_without_alpha: Format::Rgba8Unorm as i32,
+            compressed: Format::Bc7Unorm as i32,
+            compressed_without_alpha: Format::Bc5Unorm as i32,
+        };
+        settings
+    }
 
     #[test]
     fn game_defaults_match_existing_presets() {
@@ -419,75 +304,120 @@ mod tests {
     }
 
     #[test]
-    fn crunch_steps_preserve_compression_and_resize_rules() {
-        let mut settings = Settings::for_game(4);
-        settings.mipmaps = false;
-        settings.resize = ResizeSpec::Target(Dimension { w: 128, h: 128 });
-        let packed = CrunchInfo {
-            width: 512,
-            height: 512,
-            mip_levels: 1,
-            format: 98,
-            is_packed: true,
-            has_alpha: true,
-        };
+    fn optimization_steps_preserve_resize_mipmap_and_format_policy() {
+        let mut texture = make_texture(512, 512, Format::Rgba8Unorm, 1, 1);
+        texture.data.fill(255);
+        let mut settings = bare_settings();
+        settings.compress = true;
+        settings.mipmaps = true;
+        settings.resize = ResizeSpec::Ratio(ResizeRatio {
+            ratio: 7,
+            min: Dimension { w: 128, h: 128 },
+        });
 
-        let steps = compute_crunch_steps(packed, b"textures/test.dds", &settings);
-        assert_eq!(steps.has_resize, 1);
-        assert_eq!((steps.resize_width, steps.resize_height), (128, 128));
-        assert_eq!(steps.mipmaps, 0);
-        assert_eq!(steps.convert, 0);
-        assert_eq!(steps.best_format, 98);
+        let steps = compute_texture_steps(&texture, b"some/path.dds", &settings);
+        assert_eq!(steps.resize, Some(Dimension { w: 128, h: 128 }));
+        assert!(!steps.add_transparent_alpha);
+        assert!(steps.mipmaps);
+        assert_eq!(steps.best_format, Format::Bc5Unorm as i32);
+        assert!(steps.convert);
     }
 
     #[test]
-    fn crunch_apply_keeps_original_operation_order() {
-        let info = CrunchInfo {
-            width: 512,
-            height: 512,
-            mip_levels: 1,
-            format: 77,
-            is_packed: true,
-            has_alpha: true,
-        };
-        let steps = OptimizationSteps {
-            has_resize: 1,
-            resize_width: 256,
-            resize_height: 256,
-            add_transparent_alpha: 0,
-            mipmaps: 1,
-            best_format: 98,
-            convert: 0,
-        };
-        let mut called = Vec::new();
-        apply_crunch_optimization(info, steps, |operation, width, height, format| {
-            called.push((operation, width, height, format));
-            Ok(())
-        })
-        .unwrap();
+    fn full_optimize_pipeline_resizes_mipmaps_and_compresses() {
+        let mut texture = make_texture(512, 512, Format::Rgba8Unorm, 1, 1);
+        for (index, pixel) in texture.data.chunks_exact_mut(4).enumerate() {
+            pixel.copy_from_slice(&[
+                (index % 251) as u8,
+                ((index / 3) % 251) as u8,
+                ((index / 7) % 251) as u8,
+                255,
+            ]);
+        }
+        let mut settings = bare_settings();
+        settings.compress = true;
+        settings.mipmaps = true;
+        settings.resize = ResizeSpec::Ratio(ResizeRatio {
+            ratio: 7,
+            min: Dimension { w: 128, h: 128 },
+        });
 
+        let steps = compute_texture_steps(&texture, b"texture.dds", &settings);
+        optimize_texture(&mut texture, steps).unwrap();
+        assert_eq!(texture.width, 128);
+        assert_eq!(texture.height, 128);
+        assert_eq!(texture.mip_levels, 8);
+        assert_eq!(texture.format, Format::Bc5Unorm);
+    }
+
+    #[test]
+    fn tiny_odd_and_one_pixel_inputs_keep_valid_mip_chains() {
+        let mut tiny = make_texture(3, 2, Format::Rgba8Unorm, 1, 1);
+        let mut tiny_settings = bare_settings();
+        tiny_settings.compress = true;
+        tiny_settings.mipmaps = true;
+        let tiny_steps = compute_texture_steps(&tiny, b"tiny.dds", &tiny_settings);
+        assert_eq!(tiny_steps.best_format, Format::Rgba8Unorm as i32);
+        assert!(tiny_steps.convert);
+        assert!(tiny_steps.mipmaps);
+        optimize_texture(&mut tiny, tiny_steps).unwrap();
+        assert_eq!(tiny.mip_levels, 2);
+        assert_eq!(tiny.format, Format::Rgba8Unorm);
+        assert_eq!(tiny.mip_rgba8(0, 1).unwrap().len(), 4);
+
+        let mut one_pixel = make_texture(1, 1, Format::Rgba8Unorm, 1, 1);
+        let mut mip_settings = bare_settings();
+        mip_settings.mipmaps = true;
+        let steps = compute_texture_steps(&one_pixel, b"one.dds", &mip_settings);
+        assert!(!steps.mipmaps);
+        optimize_texture(&mut one_pixel, steps).unwrap();
+        assert_eq!(one_pixel.mip_levels, 1);
+    }
+
+    #[test]
+    fn resizing_partial_mip_chain_rebuilds_every_level() {
+        let mut texture = make_texture(15, 9, Format::Rgba8Unorm, 1, 2);
+        let mut settings = bare_settings();
+        settings.resize = ResizeSpec::Target(Dimension { w: 8, h: 4 });
+        let steps = compute_texture_steps(&texture, b"partial.dds", &settings);
+        assert_eq!(steps.resize, Some(Dimension { w: 8, h: 4 }));
+        assert!(steps.mipmaps);
+
+        optimize_texture(&mut texture, steps).unwrap();
+        assert_eq!((texture.width, texture.height), (8, 4));
+        assert_eq!(texture.mip_levels, 4);
+        assert_eq!(texture.mip_rgba8(0, 3).unwrap().len(), 4);
+    }
+
+    #[test]
+    fn alpha_removal_rejects_nonopaque_pixels() {
+        let mut texture = make_texture(4, 4, Format::Rgba8Unorm, 1, 1);
+        texture.data.fill(255);
+        texture.data[3] = 128;
+        let steps = OptimizationSteps {
+            best_format: Format::Bc5Unorm as i32,
+            convert: true,
+            ..OptimizationSteps::default()
+        };
         assert_eq!(
-            called,
-            [
-                (CrunchOperation::Resize, 256, 256, 98),
-                (CrunchOperation::GenerateMipmaps, 0, 0, 98),
-                (CrunchOperation::Convert, 0, 0, 98),
-            ]
+            optimize_texture(&mut texture, steps),
+            Err(TextureError::BadInput)
         );
     }
 
     #[test]
-    fn crunch_policy_preserves_diffuse_quality_settings() {
-        let diffuse = crunch_policy(TextureType::Diffuse as u8);
-        assert_eq!(diffuse.gamma, 2.2);
-        assert_eq!(diffuse.srgb, 1);
-        assert_eq!(diffuse.perceptual, 1);
-        assert_eq!(diffuse.endpoint_caching, 0);
-        assert_eq!(diffuse.helper_threads, 1);
-
-        let normal = crunch_policy(TextureType::Normal as u8);
-        assert_eq!(normal.gamma, 1.0);
-        assert_eq!(normal.srgb, 0);
-        assert_eq!(normal.perceptual, 0);
+    fn landscape_rule_adds_transparent_alpha_only_for_matching_path() {
+        let mut texture = make_texture(4, 4, Format::Rgba8Unorm, 1, 1);
+        texture.data.fill(255);
+        let mut settings = bare_settings();
+        settings.landscape_textures = vec![b"landscape/file.dds".to_vec()];
+        let steps = compute_texture_steps(&texture, b"textures/landscape/file.dds", &settings);
+        assert!(steps.add_transparent_alpha);
+        optimize_texture(&mut texture, steps).unwrap();
+        assert!(texture
+            .mip_rgba8(0, 0)
+            .unwrap()
+            .chunks_exact(4)
+            .all(|pixel| pixel[3] == 0));
     }
 }

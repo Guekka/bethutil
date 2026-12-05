@@ -13,8 +13,6 @@ if("${PROJECT_SOURCE_DIR}" STREQUAL "${PROJECT_BINARY_DIR}")
 endif()
 
 option(BETHUTIL_BUILD_SRC "whether we should build the library itself" ON)
-option(BETHUTIL_TEX_MIPPLE_BACKEND
-       "Use Mipple for supported texture operations in the Rust backend" OFF)
 if("${BETHUTIL_BUILD_SRC}")
   add_subdirectory(src)
 endif()

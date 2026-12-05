@@ -26,19 +26,7 @@ set(HEADER_FILES
     "${INCLUDE_DIR}/btu/nif/detail/common.hpp"
     "${INCLUDE_DIR}/btu/nif/functions.hpp"
     "${INCLUDE_DIR}/btu/nif/mesh.hpp"
-    "${INCLUDE_DIR}/btu/nif/optimize.hpp"
-    "${INCLUDE_DIR}/btu/tex/error_code.hpp"
-    "${INCLUDE_DIR}/btu/tex/dimension.hpp"
-    "${INCLUDE_DIR}/btu/tex/dxgi.hpp"
-    "${INCLUDE_DIR}/btu/tex/dxtex.hpp"
-    "${INCLUDE_DIR}/btu/tex/formats.hpp"
-    "${INCLUDE_DIR}/btu/tex/functions.hpp"
-    "${INCLUDE_DIR}/btu/tex/optimize.hpp"
-    "${INCLUDE_DIR}/btu/tex/texture.hpp"
-    "${INCLUDE_DIR}/btu/tex/crunch_texture.hpp"
-    "${INCLUDE_DIR}/btu/tex/crunch_functions.hpp"
-    "${INCLUDE_DIR}/btu/tex/detail/common.hpp"
-    "${INCLUDE_DIR}/btu/tex/detail/formats_string.hpp")
+    "${INCLUDE_DIR}/btu/nif/optimize.hpp")
 
 set(SOURCE_DIR "${ROOT_DIR}/src")
 set(SOURCE_FILES
@@ -54,16 +42,7 @@ set(SOURCE_FILES
     "${SOURCE_DIR}/modmanager/mod_manager.cpp"
     "${SOURCE_DIR}/nif/functions.cpp"
     "${SOURCE_DIR}/nif/mesh.cpp"
-    "${SOURCE_DIR}/nif/optimize.cpp"
-    "${SOURCE_DIR}/tex/dimension.cpp"
-    "${SOURCE_DIR}/tex/formats.cpp"
-    "${SOURCE_DIR}/tex/functions.cpp"
-    "${SOURCE_DIR}/tex/optimize.cpp"
-    "${SOURCE_DIR}/tex/texture.cpp"
-    "${SOURCE_DIR}/tex/rust_ffi.hpp"
-    "${SOURCE_DIR}/tex/crunch_texture.cpp"
-    "${SOURCE_DIR}/tex/crunch_functions.cpp"
-    "${SOURCE_DIR}/tex/error_code.cpp")
+    "${SOURCE_DIR}/nif/optimize.cpp")
 
 source_group(TREE "${ROOT_DIR}" FILES ${HEADER_FILES} ${SOURCE_FILES})
 
@@ -91,62 +70,10 @@ target_link_libraries("${PROJECT_NAME}" PRIVATE tl::expected)
 find_package(nifly CONFIG REQUIRED)
 target_link_libraries("${PROJECT_NAME}" PRIVATE nifly)
 
-find_package(directx-headers CONFIG REQUIRED)
-target_link_libraries("${PROJECT_NAME}" PUBLIC Microsoft::DirectX-Headers)
-
 include(GNUInstallDirs)
 
-find_program(CARGO_EXECUTABLE cargo REQUIRED)
 find_package(Threads REQUIRED)
-
-set(RUST_CRATE_DIR "${ROOT_DIR}/rust/btu_tex")
-set(RUST_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/rust-target")
-set(BETHUTIL_CARGO_TARGET_DIR "${RUST_TARGET_DIR}" CACHE PATH
-    "Cargo target directory used to build bethutil_tex")
-set(RUST_TEX_FEATURE_ARGS)
-if(BETHUTIL_TEX_MIPPLE_BACKEND)
-  list(APPEND RUST_TEX_FEATURE_ARGS --features mipple-backend)
-endif()
-file(GLOB_RECURSE RUST_TEX_SOURCES CONFIGURE_DEPENDS "${RUST_CRATE_DIR}/src/*.rs")
-list(APPEND RUST_TEX_SOURCES
-     "${RUST_CRATE_DIR}/Cargo.toml"
-     "${RUST_CRATE_DIR}/Cargo.lock")
-
-if(WIN32)
-  set(RUST_TEX_LIBRARY "${RUST_TARGET_DIR}/release/bethutil_tex.lib")
-  set(RUST_CARGO_TEX_LIBRARY "${BETHUTIL_CARGO_TARGET_DIR}/release/bethutil_tex.lib")
-  set(RUST_TEX_INSTALL_FILENAME "bethutil_tex.lib")
-else()
-  set(RUST_TEX_LIBRARY "${RUST_TARGET_DIR}/release/libbethutil_tex.a")
-  set(RUST_CARGO_TEX_LIBRARY "${BETHUTIL_CARGO_TARGET_DIR}/release/libbethutil_tex.a")
-  set(RUST_TEX_INSTALL_FILENAME "libbethutil_tex.a")
-endif()
-
-add_custom_command(
-  OUTPUT "${RUST_TEX_LIBRARY}"
-  COMMAND
-    "${CMAKE_COMMAND}" -E env "CARGO_TARGET_DIR=${BETHUTIL_CARGO_TARGET_DIR}"
-    "${CARGO_EXECUTABLE}" build --locked --release ${RUST_TEX_FEATURE_ARGS} --manifest-path
-    "${RUST_CRATE_DIR}/Cargo.toml"
-  COMMAND "${CMAKE_COMMAND}" -E make_directory "${RUST_TARGET_DIR}/release"
-  COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${RUST_CARGO_TEX_LIBRARY}"
-          "${RUST_TEX_LIBRARY}"
-  DEPENDS ${RUST_TEX_SOURCES}
-  WORKING_DIRECTORY "${RUST_CRATE_DIR}"
-  COMMENT "Building Rust texture library"
-  VERBATIM)
-add_custom_target(btu_tex_rust_build DEPENDS "${RUST_TEX_LIBRARY}")
-add_dependencies("${PROJECT_NAME}" btu_tex_rust_build)
-add_library(bethutil::tex_rust STATIC IMPORTED GLOBAL)
-set_target_properties(bethutil::tex_rust PROPERTIES
-                      IMPORTED_LOCATION "${RUST_TEX_LIBRARY}")
-target_link_libraries("${PROJECT_NAME}" PRIVATE bethutil::tex_rust Threads::Threads)
-if(CMAKE_DL_LIBS)
-  target_link_libraries("${PROJECT_NAME}" PRIVATE ${CMAKE_DL_LIBS})
-endif()
-if(UNIX AND NOT APPLE)
-  target_link_libraries("${PROJECT_NAME}" PRIVATE m)
-endif()
+target_link_libraries("${PROJECT_NAME}" PRIVATE Threads::Threads)
 
 find_path(BSHOSHANY_THREAD_POOL_INCLUDE_DIRS "BS_thread_pool.hpp")
 target_include_directories("${PROJECT_NAME}"
@@ -160,9 +87,6 @@ target_link_libraries("${PROJECT_NAME}" PRIVATE nlohmann_json::nlohmann_json)
 
 find_package(reproc++ CONFIG REQUIRED)
 target_link_libraries("${PROJECT_NAME}" PRIVATE reproc++)
-
-find_package(crunch2 CONFIG REQUIRED)
-target_link_libraries("${PROJECT_NAME}" PRIVATE crunch::crunch2)
 
 set_target_properties("${PROJECT_NAME}" PROPERTIES DEBUG_POSTFIX "d")
 set_target_properties("${PROJECT_NAME}" PROPERTIES LINKER_LANGUAGE CXX)
@@ -195,7 +119,6 @@ target_include_directories(
 include(CMakePackageConfigHelpers)
 
 install(TARGETS "${PROJECT_NAME}" EXPORT "${PROJECT_NAME}-targets")
-install(FILES "${RUST_TEX_LIBRARY}" DESTINATION "${CMAKE_INSTALL_LIBDIR}")
 
 install(
   EXPORT "${PROJECT_NAME}-targets"

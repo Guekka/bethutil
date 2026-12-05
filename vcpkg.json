@@ -11,7 +11,6 @@
       "host": true
     },
     "bshoshany-thread-pool",
-    "directx-headers",
     "flux",
     "mpsc-channel",
     "nifly",
@@ -19,8 +18,7 @@
     "reproc",
     "utf8h",
     "rsm-bsa",
-    "tl-expected",
-    "crunch2"
+    "tl-expected"
   ],
   "features": {
     "tests": {

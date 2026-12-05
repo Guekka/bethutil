@@ -1,5 +1,7 @@
 # Rust Fast vs DirectXTex GPU BC7
 
+> Archived run from before the final pure Rust API migration. The encoder was the same Rust `texture-compressor` path, but the measured API interval included the old C++ wrapper.
+
 ## Result
 
 On this host, DirectXTex's BC7 GPU encoder was slower than bethutil's Rust `Fast` encoder at every tested size, including 4096². Quick mode narrowed the gap, but Rust remained faster. Quality was within about 1 dB on the 256² and 1024² fixtures. On the 4096² fixtures, Rust Fast was 1.8–3.3 dB higher in PSNR than DirectXTex. Both decoders produced identical RGBA8 pixels for every encoded output.
@@ -27,7 +29,7 @@ All outputs use `BC7_UNORM`, one mip, and the same expected DDS payload sizes: 6
 
 The test ran Microsoft's `texconv` 2026.5.8.1 under Wine 11.0 with DXVK 3.1.1 on an AMD Radeon 890M Graphics adapter using RADV/Mesa 26.1.8. DXVK logged that adapter, skipped the llvmpipe software device, and DirectXTex reported `DirectCompute 5.0` on the Radeon 890M. The runs used DXVK's native `d3d11.dll` and `dxgi.dll`; no CPU-fallback warning appeared. Wine's built-in D3D path reported a mismatched legacy adapter name, so it was excluded from the GPU measurements.
 
-The 256² and 1024² inputs are the existing RGBA8 DDS cases from the BC7 backend study. The 4096² fixtures use the same procedural color pattern as the benchmark's [`color_payload`](../compare_rust_mipple_api.py#L37) helper with seed `0x7E87`; the opaque version keeps identical RGB bytes and sets alpha to 255. Each fixture has one mip. Both encoders wrote one mip with `-f BC7_UNORM`. DirectXTex used alpha weight 1.0; the quick runs add `-bc q`. These 4096² cases are synthetic fixtures rather than captured production textures, so their quality scores describe this image pattern.
+The 256² and 1024² inputs are the existing RGBA8 DDS cases from the BC7 backend study. The 4096² fixtures use the same procedural color pattern as the benchmark's [`color_payload`](../texture_bench_fixtures.py) helper with seed `0x7E87`; the opaque version keeps identical RGB bytes and sets alpha to 255. Each fixture has one mip. Both encoders wrote one mip with `-f BC7_UNORM`. DirectXTex used alpha weight 1.0; the quick runs add `-bc q`. These 4096² cases are synthetic fixtures rather than captured production textures, so their quality scores describe this image pattern.
 
 Rust Fast was measured in Release mode with 35 runs, 3 warm-ups, and 24 Rayon threads. DirectXTex used 10 measured single-file runs after 2 warm-ups and 5 measured eight-file batch runs per workload. The table uses texconv's internal `Processing time`, so Wine launch time is excluded; DirectXTex's processing timer includes DDS file work and D3D11 device setup. The external process wall times are retained separately in the JSON but are not used in the table. In the 4096² single-file runs, the external wall medians were 6.25–6.46 s for default and 4.87–5.03 s for quick, including Wine startup. Rust's API timer uses DDS bytes in memory and excludes process startup and disk I/O, so the batch numbers are the more useful DirectXTex throughput comparison. These timings describe Wine + DXVK on this Radeon; a native Windows driver may behave differently.
 
