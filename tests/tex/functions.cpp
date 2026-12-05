@@ -135,9 +135,9 @@ TEST_CASE("resize", "[src]")
 TEST_CASE("optimal_mip_count", "[src]")
 {
     using btu::tex::optimal_mip_count;
-    STATIC_REQUIRE(optimal_mip_count({1024, 1024}) == 11);
-    STATIC_REQUIRE(optimal_mip_count({2048, 1024}) == 12);
-    STATIC_REQUIRE(optimal_mip_count({1, 1}) == 1);
+    CHECK(optimal_mip_count({1024, 1024}) == 11);
+    CHECK(optimal_mip_count({2048, 1024}) == 12);
+    CHECK(optimal_mip_count({1, 1}) == 1);
 }
 
 TEST_CASE("is_pow2", "[src]")
@@ -166,24 +166,24 @@ TEST_CASE("upper_pow2", "[src]")
 {
     using btu::tex::util::upper_pow2;
 
-    STATIC_REQUIRE(upper_pow2(0) == 1);
-    STATIC_REQUIRE(upper_pow2(1) == 1);
-    STATIC_REQUIRE(upper_pow2(3) == 4);
-    STATIC_REQUIRE(upper_pow2(458) == 512);
-    STATIC_REQUIRE(upper_pow2(8524) == 16384);
+    CHECK(upper_pow2(0) == 1);
+    CHECK(upper_pow2(1) == 1);
+    CHECK(upper_pow2(3) == 4);
+    CHECK(upper_pow2(458) == 512);
+    CHECK(upper_pow2(8524) == 16384);
 }
 
 TEST_CASE("nearest_pow2", "[src]")
 {
     using btu::tex::util::nearest_pow2;
 
-    STATIC_REQUIRE(nearest_pow2(0) == 0);
-    STATIC_REQUIRE(nearest_pow2(178) == 128);
-    STATIC_REQUIRE(nearest_pow2(150) == 128);
-    STATIC_REQUIRE(nearest_pow2(254) == 256);
+    CHECK(nearest_pow2(0) == 0);
+    CHECK(nearest_pow2(178) == 128);
+    CHECK(nearest_pow2(150) == 128);
+    CHECK(nearest_pow2(254) == 256);
     // Midpoint returns upper
-    STATIC_REQUIRE(nearest_pow2((2 + 4) / 2) == 4);
-    STATIC_REQUIRE(nearest_pow2((512 + 1024) / 2) == 1024);
+    CHECK(nearest_pow2((2 + 4) / 2) == 4);
+    CHECK(nearest_pow2((512 + 1024) / 2) == 1024);
 }
 
 TEST_CASE("scale_fit", "[src]")
@@ -210,22 +210,22 @@ TEST_CASE("sanitize_dimensions", "[src]")
     using btu::tex::util::sanitize_dimensions;
 
     // Already a power of 2
-    STATIC_REQUIRE(sanitize_dimensions({512, 1024}) == Dimension{512, 1024});
+    CHECK(sanitize_dimensions({512, 1024}) == Dimension{512, 1024});
 
     // Within treshold of a power of 2
-    STATIC_REQUIRE(sanitize_dimensions({504, 516}) == Dimension{512, 512});
+    CHECK(sanitize_dimensions({504, 516}) == Dimension{512, 512});
 
     // Within treshold of perfect ratio
-    STATIC_REQUIRE(sanitize_dimensions({98, 101}) == Dimension{128, 128});
+    CHECK(sanitize_dimensions({98, 101}) == Dimension{128, 128});
 
     // Cannot be simplified
-    STATIC_REQUIRE(sanitize_dimensions({144, 200}) == Dimension{144, 200});
+    CHECK(sanitize_dimensions({144, 200}) == Dimension{144, 200});
 
     // Or can be, with high threshold
-    STATIC_REQUIRE(sanitize_dimensions({144, 200}, 50) == Dimension{128, 128});
+    CHECK(sanitize_dimensions({144, 200}, 50) == Dimension{128, 128});
 
     // Cannot be simplified
-    STATIC_REQUIRE(sanitize_dimensions({1066, 576}) == Dimension{1066, 576});
+    CHECK(sanitize_dimensions({1066, 576}) == Dimension{1066, 576});
 }
 
 TEST_CASE("compute_resize_dimension", "[src]")

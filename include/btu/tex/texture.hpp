@@ -20,6 +20,10 @@
 struct BtuTexTexture;
 
 namespace btu::tex {
+struct OptimizationSteps;
+struct Settings;
+class CompressionDevice;
+
 [[maybe_unused]] constexpr auto canonize_path = common::make_path_canonizer(u8"textures/");
 
 struct TextureInfo
@@ -69,6 +73,10 @@ public:
     [[nodiscard]] auto operator==(const Texture &other) const noexcept -> bool;
 
 private:
+    friend auto optimize(Texture &&file, OptimizationSteps steps, CompressionDevice &device) noexcept -> Result;
+    friend auto compute_optimization_steps(const Texture &file, const Settings &settings) noexcept
+        -> OptimizationSteps;
+
     friend auto load(Path path) noexcept -> tl::expected<Texture, Error>;
     friend auto load(Path relative_path, std::span<std::byte> data) noexcept
         -> tl::expected<Texture, Error>;

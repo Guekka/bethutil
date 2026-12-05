@@ -57,6 +57,7 @@ set(SOURCE_FILES
     "${SOURCE_DIR}/nif/mesh.cpp"
     "${SOURCE_DIR}/nif/optimize.cpp"
     "${SOURCE_DIR}/tex/compression_device.cpp"
+    "${SOURCE_DIR}/tex/dimension.cpp"
     "${SOURCE_DIR}/tex/formats.cpp"
     "${SOURCE_DIR}/tex/functions.cpp"
     "${SOURCE_DIR}/tex/optimize.cpp"
