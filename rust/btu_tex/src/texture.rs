@@ -9,7 +9,7 @@ use image_dds::{
         AlphaMode, Caps2, D3D10ResourceDimension, D3DFormat, Dds, DxgiFormat, FourCC, HeaderFlags,
         NewD3dParams, NewDxgiParams, PixelFormat, PixelFormatFlags,
     },
-    ImageFormat, Mipmaps, Quality, Surface, SurfaceRgba8,
+    ImageFormat, Mipmaps, Quality, Surface, SurfaceRgba32Float, SurfaceRgba8,
 };
 use num_traits::FromPrimitive;
 use rayon::prelude::*;
@@ -68,6 +68,7 @@ pub struct Texture {
     pub alpha_mode: u32,
     pub is_cubemap: bool,
     pub data: Vec<u8>,
+    resource_dimension: D3D10ResourceDimension,
     opaque_dds_header: Option<Vec<u8>>,
 }
 
@@ -92,6 +93,7 @@ impl Texture {
             alpha_mode: 0,
             is_cubemap: false,
             data: image.into_raw(),
+            resource_dimension: D3D10ResourceDimension::Texture2D,
             opaque_dds_header: None,
         })
     }
@@ -179,6 +181,17 @@ impl Texture {
             }
         };
         let raw_format = raw_format.unwrap_or(format as i32);
+        let resource_dimension = dds
+            .header10
+            .as_ref()
+            .map(|header| header.resource_dimension)
+            .unwrap_or_else(|| {
+                if depth > 1 {
+                    D3D10ResourceDimension::Texture3D
+                } else {
+                    D3D10ResourceDimension::Texture2D
+                }
+            });
 
         Ok(Self {
             width,
@@ -191,6 +204,7 @@ impl Texture {
             alpha_mode,
             is_cubemap,
             data,
+            resource_dimension,
             opaque_dds_header,
         })
     }
@@ -232,6 +246,11 @@ impl Texture {
             alpha_mode: info.alpha_mode,
             is_cubemap: info.is_cubemap != 0,
             data,
+            resource_dimension: if info.depth > 1 {
+                D3D10ResourceDimension::Texture3D
+            } else {
+                D3D10ResourceDimension::Texture2D
+            },
             opaque_dds_header: None,
         })
     }
@@ -273,6 +292,10 @@ impl Texture {
 
     fn rgba8_surface(&self) -> Result<image_dds::SurfaceRgba8<Vec<u8>>> {
         self.as_surface()?.decode_rgba8().map_err(Into::into)
+    }
+
+    fn rgba32f_surface(&self) -> Result<SurfaceRgba32Float<Vec<f32>>> {
+        self.as_surface()?.decode_rgbaf32().map_err(Into::into)
     }
 
     pub fn mip_data(&self, layer: u32, mip: u32) -> Result<&[u8]> {
@@ -354,6 +377,7 @@ impl Texture {
 
         let can_use_legacy_header = self.raw_format == self.format as i32
             && self.alpha_mode == AlphaMode::Unknown as u32
+            && self.resource_dimension != D3D10ResourceDimension::Texture1D
             && ((!self.is_cubemap && self.layers == 1) || (self.is_cubemap && self.layers == 6));
         let legacy_format = can_use_legacy_header
             .then(|| legacy_dds_format(self.format))
@@ -381,11 +405,7 @@ impl Texture {
                 array_layers: (self.layers > 1).then_some(self.layers),
                 caps2,
                 is_cubemap: self.is_cubemap,
-                resource_dimension: if self.depth > 1 {
-                    D3D10ResourceDimension::Texture3D
-                } else {
-                    D3D10ResourceDimension::Texture2D
-                },
+                resource_dimension: self.resource_dimension,
                 alpha_mode: alpha_mode_from_raw(self.alpha_mode),
             })
             .map_err(|_| TextureError::WriteFailure)?
@@ -397,9 +417,7 @@ impl Texture {
         dds.data.clone_from(&self.data);
         if let Some(header) = dds.header10.as_mut() {
             header.alpha_mode = alpha_mode_from_raw(self.alpha_mode);
-            if self.depth > 1 {
-                header.resource_dimension = D3D10ResourceDimension::Texture3D;
-            }
+            header.resource_dimension = self.resource_dimension;
         }
         Ok(dds)
     }
@@ -462,6 +480,11 @@ impl Texture {
         if !format_is_compressed(self.raw_format) {
             return Err(TextureError::BadInput);
         }
+        if self.format.is_bc6() {
+            self.data = f32_to_le_bytes(self.rgba32f_surface()?.data);
+            self.set_format(Format::R32G32B32A32Float);
+            return Ok(());
+        }
         let surface = self.rgba8_surface()?;
         match self.format {
             Format::Bc4Unorm => {
@@ -519,6 +542,16 @@ impl Texture {
 
         if let Some(data) = crate::texture_compressor_backend::encode_texture(self, target)? {
             self.data = data;
+            self.set_format(target);
+            return Ok(());
+        }
+
+        if target.is_bc6() {
+            let encoded = self
+                .rgba32f_surface()?
+                .encode(target_image_format, Quality::Fast, Mipmaps::FromSurface)
+                .map_err(|_| TextureError::BadInput)?;
+            self.data = encoded.data;
             self.set_format(target);
             return Ok(());
         }
@@ -605,6 +638,9 @@ impl Texture {
                 self.height = height;
                 self.mip_levels = 1;
                 self.data = data;
+                if height != 1 && self.resource_dimension == D3D10ResourceDimension::Texture1D {
+                    self.resource_dimension = D3D10ResourceDimension::Texture2D;
+                }
                 return Ok(());
             }
         }
@@ -629,6 +665,9 @@ impl Texture {
         self.height = height;
         self.mip_levels = 1;
         self.data = data;
+        if height != 1 && self.resource_dimension == D3D10ResourceDimension::Texture1D {
+            self.resource_dimension = D3D10ResourceDimension::Texture2D;
+        }
         Ok(())
     }
 
@@ -715,6 +754,10 @@ impl Texture {
             | Format::Rgba8Snorm
             | Format::Bgra8Unorm
             | Format::Bgra8UnormSrgb => Some(PixelType::U8x4),
+            Format::R32Float => Some(PixelType::F32),
+            Format::R32G32Float => Some(PixelType::F32x2),
+            Format::R32G32B32Float => Some(PixelType::F32x3),
+            Format::R32G32B32A32Float => Some(PixelType::F32x4),
             _ => None,
         }
     }
@@ -726,6 +769,10 @@ pub fn mip_dimension(value: u32, level: u32) -> u32 {
 
 pub fn mip_count(max_dimension: u32) -> u32 {
     u32::BITS - max_dimension.max(1).leading_zeros()
+}
+
+fn f32_to_le_bytes(values: Vec<f32>) -> Vec<u8> {
+    values.into_iter().flat_map(f32::to_le_bytes).collect()
 }
 
 fn legacy_format_as_dxgi(format: D3DFormat) -> Option<i32> {
@@ -1073,6 +1120,87 @@ mod tests {
             assert_eq!(dds.header.spf.fourcc, Some(expected));
             assert!(dds.header10.is_none());
         }
+    }
+
+    #[test]
+    fn dx10_one_dimensional_resource_dimension_roundtrips() {
+        let mut dds = Dds::new_dxgi(NewDxgiParams {
+            height: 1,
+            width: 16,
+            depth: None,
+            format: DxgiFormat::from_u32(28).unwrap(),
+            mipmap_levels: None,
+            array_layers: None,
+            caps2: None,
+            is_cubemap: false,
+            resource_dimension: D3D10ResourceDimension::Texture1D,
+            alpha_mode: AlphaMode::Unknown,
+        })
+        .unwrap();
+        dds.data.fill(0x7f);
+
+        let mut input = Cursor::new(Vec::new());
+        dds.write(&mut input).unwrap();
+        let original = input.into_inner();
+        let texture = Texture::from_bytes(&original).unwrap();
+        let saved = texture.to_bytes().unwrap();
+        let roundtrip = Dds::read(&mut Cursor::new(saved)).unwrap();
+
+        assert_eq!(
+            roundtrip.header10.unwrap().resource_dimension,
+            D3D10ResourceDimension::Texture1D
+        );
+        assert_eq!(texture.data, dds.data);
+    }
+
+    #[test]
+    fn bc6h_decompression_and_recompression_preserve_hdr_range() {
+        let source = image_dds::SurfaceRgba32Float {
+            width: 4,
+            height: 4,
+            depth: 1,
+            layers: 1,
+            mipmaps: 1,
+            data: [4.0, 2.0, 1.0, 1.0].repeat(16),
+        };
+        let encoded = source
+            .encode(
+                ImageFormat::BC6hRgbUfloat,
+                Quality::Fast,
+                Mipmaps::Disabled,
+            )
+            .unwrap();
+        let mut texture = Texture::create(TextureInfo {
+            width: 4,
+            height: 4,
+            depth: 1,
+            array_size: 1,
+            mip_levels: 1,
+            format: Format::Bc6hUf16 as i32,
+            ..TextureInfo::default()
+        })
+        .unwrap();
+        texture.data = encoded.data;
+
+        texture.decompress().unwrap();
+        assert_eq!(texture.format, Format::R32G32B32A32Float);
+        assert!(rgba32f_red_max(&texture) > 1.0);
+
+        texture.resize(2, 2).unwrap();
+        assert_eq!(texture.format, Format::R32G32B32A32Float);
+        assert!(rgba32f_red_max(&texture) > 1.0);
+
+        texture.convert(Format::Bc6hUf16).unwrap();
+        texture.decompress().unwrap();
+        assert!(rgba32f_red_max(&texture) > 1.0);
+    }
+
+    fn rgba32f_red_max(texture: &Texture) -> f32 {
+        texture
+            .data
+            .chunks_exact(16)
+            .map(|pixel| f32::from_le_bytes(pixel[..4].try_into().unwrap()))
+            .fold(f32::NEG_INFINITY, f32::max)
     }
 
     #[test]
