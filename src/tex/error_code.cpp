@@ -1,6 +1,6 @@
 #include "btu/tex/error_code.hpp"
 
-#include <btu/tex/dxtex.hpp>
+#include <btu/tex/dxgi.hpp>
 
 #include <system_error>
 
@@ -70,7 +70,7 @@ auto error_from_hresult(int64_t hr, std::error_code default_err, std::source_loc
         return Error(std::error_code(win32_code, std::system_category()), loc);
     };
 
-    // Most important DirectXTex error codes
+    // Common Windows system error codes
     // We only have access to them on Windows
 #ifdef _WIN32
     constexpr auto known_codes = std::to_array({ERROR_ARITHMETIC_OVERFLOW,

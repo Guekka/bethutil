@@ -5,7 +5,12 @@
 
 #include "btu/tex/compression_device.hpp"
 
-#include <btu/tex/dxtex.hpp>
+#ifdef _WIN32
+#include <d3d11_1.h>
+#include <dxgi1_2.h>
+#endif
+
+#include <btu/tex/dxgi.hpp>
 
 #if defined(__d3d11_h__) || defined(__d3d11_x_h__)
 #include <btu/common/string.hpp>

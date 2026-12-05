@@ -3,87 +3,121 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-#include <btu/common/string.hpp>
-#include <btu/tex/dimension.hpp>
-#include <btu/tex/dxtex.hpp>
+#include <btu/common/filesystem.hpp>
 #include <btu/tex/texture.hpp>
 
-#include <mutex>
+#include "rust_ffi.hpp"
 
-namespace DirectX {
-auto operator==(const TexMetadata &lhs, const TexMetadata &rhs) noexcept -> bool
-{
-    auto cmp = [&](auto... ptrs) { return ((std::invoke(ptrs, lhs) == std::invoke(ptrs, rhs)) && ...); };
-    return cmp(&TexMetadata::arraySize,
-               &TexMetadata::depth,
-               &TexMetadata::format,
-               &TexMetadata::height,
-               &TexMetadata::mipLevels,
-               &TexMetadata::miscFlags,
-               &TexMetadata::miscFlags2,
-               &TexMetadata::width);
-}
-
-auto operator==(const ScratchImage &lhs, const ScratchImage &rhs) noexcept -> bool
-{
-    auto cmp = [&](auto... ptrs) { return ((std::invoke(ptrs, lhs) == std::invoke(ptrs, rhs)) && ...); };
-    const bool first = cmp(&ScratchImage::GetMetadata,
-                           &ScratchImage::GetImageCount,
-                           &ScratchImage::GetPixelsSize);
-    if (!first)
-        return false;
-
-    // NOLINTBEGIN(cppcoreguidelines-pro-bounds-pointer-arithmetic)
-    auto *lhs_end = lhs.GetPixels() + lhs.GetPixelsSize();
-    auto *rhs_end = rhs.GetPixels() + rhs.GetPixelsSize();
-    // NOLINTEND(cppcoreguidelines-pro-bounds-pointer-arithmetic)
-    return std::equal(lhs.GetPixels(), lhs_end, rhs.GetPixels(), rhs_end);
-}
-} // namespace DirectX
-
-void initialize_com()
-{
-#ifdef _WIN32
-    const auto hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-    if (FAILED(hr))
-        throw btu::common::Exception(btu::tex::error_from_hresult(hr));
-#endif
-}
+#include <cstring>
+#include <utility>
 
 namespace btu::tex {
-Texture::Texture()
+namespace {
+[[nodiscard]] auto error_from_rust(const std::int32_t status) noexcept -> Error
 {
-    static std::once_flag wic_initialized;
-    std::call_once(wic_initialized, initialize_com);
+    switch (status)
+    {
+        case 1: return Error(TextureErr::Unknown);
+        case 2: return Error(TextureErr::BadInput);
+        case 3: return Error(TextureErr::MemoryAllocation);
+        case 4: return Error(TextureErr::WriteFailure);
+        case 5: return Error(TextureErr::ReadFailure);
+        default: return Error(TextureErr::Unknown);
+    }
 }
 
-void Texture::set(ScratchImage &&tex) noexcept
+[[nodiscard]] auto check_rust_status(const std::int32_t status) noexcept -> ResultError
 {
-    tex_ = std::move(tex);
+    if (status == 0)
+        return {};
+    return tl::make_unexpected(error_from_rust(status));
 }
 
-auto Texture::get() noexcept -> ScratchImage &
+struct RustBufferOwner
 {
-    return tex_;
+    detail::RustBuffer value{};
+
+    ~RustBufferOwner() { btu_tex_buffer_free(&value); }
+};
+
+[[nodiscard]] auto copy_buffer(const detail::RustBuffer &buffer) -> std::vector<std::byte>
+{
+    if (buffer.len == 0)
+        return {};
+    if (buffer.data == nullptr)
+        throw std::bad_alloc{};
+
+    auto result = std::vector<std::byte>(buffer.len);
+    std::memcpy(result.data(), buffer.data, buffer.len);
+    return result;
+}
+} // namespace
+
+Texture::Texture(Texture &&other) noexcept
+    : tex_(std::exchange(other.tex_, nullptr))
+    , load_path_(std::move(other.load_path_))
+{
 }
 
-auto Texture::get() const noexcept -> const ScratchImage &
+auto Texture::operator=(Texture &&other) noexcept -> Texture &
 {
-    return tex_;
+    if (this == &other)
+        return *this;
+
+    if (tex_ != nullptr)
+        btu_tex_free(tex_);
+    tex_       = std::exchange(other.tex_, nullptr);
+    load_path_ = std::move(other.load_path_);
+    return *this;
 }
 
-auto Texture::get_images() const noexcept -> std::span<const Image>
+Texture::~Texture()
 {
-    const auto *begin = get().GetImages();
-    // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
-    const auto *end = begin + get().GetImageCount();
-    return {begin, end};
+    if (tex_ != nullptr)
+        btu_tex_free(tex_);
+}
+
+auto Texture::create(const TextureInfo info) noexcept -> tl::expected<Texture, Error>
+{
+    auto texture = Texture{};
+    const auto status = btu_tex_create(detail::RustTextureInfo{
+                                           .width      = info.width,
+                                           .height     = info.height,
+                                           .depth      = info.depth,
+                                           .array_size = info.array_size,
+                                           .mip_levels = info.mip_levels,
+                                           .format     = static_cast<std::int32_t>(info.format),
+                                           .alpha_mode = info.alpha_mode,
+                                           .is_cubemap = static_cast<std::uint32_t>(info.is_cubemap),
+                                       },
+                                       &texture.tex_);
+    if (status != 0)
+        return tl::make_unexpected(error_from_rust(status));
+    return texture;
+}
+
+auto Texture::info() const noexcept -> TextureInfo
+{
+    if (tex_ == nullptr)
+        return {};
+
+    const auto rust_info = btu_tex_info(tex_);
+    return TextureInfo{
+        .width      = rust_info.width,
+        .height     = rust_info.height,
+        .depth      = rust_info.depth,
+        .array_size = rust_info.array_size,
+        .mip_levels = rust_info.mip_levels,
+        .format     = static_cast<DXGI_FORMAT>(rust_info.format),
+        .alpha_mode = rust_info.alpha_mode,
+        .is_cubemap = rust_info.is_cubemap != 0,
+    };
 }
 
 auto Texture::get_dimension() const noexcept -> Dimension
 {
-    const auto info = get().GetMetadata();
-    return Dimension{.w = info.width, .h = info.height};
+    const auto tex_info = info();
+    return {.w = tex_info.width, .h = tex_info.height};
 }
 
 auto Texture::get_load_path() const noexcept -> const Path &
@@ -96,67 +130,163 @@ void Texture::set_load_path(Path path) noexcept
     load_path_ = std::move(path);
 }
 
+auto Texture::get_data() const noexcept -> tl::expected<std::vector<std::byte>, Error>
+{
+    if (tex_ == nullptr)
+        return tl::make_unexpected(Error(TextureErr::BadInput));
+
+    auto buffer = RustBufferOwner{};
+    if (const auto status = btu_tex_copy_data(tex_, &buffer.value); status != 0)
+        return tl::make_unexpected(error_from_rust(status));
+
+    try
+    {
+        return copy_buffer(buffer.value);
+    }
+    catch (const std::bad_alloc &)
+    {
+        return tl::make_unexpected(Error(TextureErr::MemoryAllocation));
+    }
+}
+
+auto Texture::replace_data(const std::span<const std::byte> data) noexcept -> ResultError
+{
+    if (tex_ == nullptr)
+        return tl::make_unexpected(Error(TextureErr::BadInput));
+
+    const auto *bytes = reinterpret_cast<const std::uint8_t *>(data.data());
+    return check_rust_status(btu_tex_replace_data(tex_, bytes, data.size()));
+}
+
+auto Texture::mip_rgba8(const std::uint32_t layer, const std::uint32_t mip) const noexcept
+    -> tl::expected<std::vector<std::byte>, Error>
+{
+    if (tex_ == nullptr)
+        return tl::make_unexpected(Error(TextureErr::BadInput));
+
+    auto buffer = RustBufferOwner{};
+    if (const auto status = btu_tex_mip_rgba8(tex_, layer, mip, &buffer.value); status != 0)
+        return tl::make_unexpected(error_from_rust(status));
+
+    try
+    {
+        return copy_buffer(buffer.value);
+    }
+    catch (const std::bad_alloc &)
+    {
+        return tl::make_unexpected(Error(TextureErr::MemoryAllocation));
+    }
+}
+
+auto Texture::mse(const Texture &other) const noexcept -> tl::expected<float, Error>
+{
+    if (tex_ == nullptr || other.tex_ == nullptr)
+        return tl::make_unexpected(Error(TextureErr::BadInput));
+
+    auto result = 0.0F;
+    if (const auto status = btu_tex_mse(tex_, other.tex_, &result); status != 0)
+        return tl::make_unexpected(error_from_rust(status));
+    return result;
+}
+
+auto Texture::alpha_all_opaque() const noexcept -> bool
+{
+    if (tex_ == nullptr)
+        return false;
+
+    auto opaque = std::uint8_t{};
+    return btu_tex_alpha_all_opaque(tex_, &opaque) == 0 && opaque != 0;
+}
+
+auto Texture::decompress() noexcept -> ResultError
+{
+    if (tex_ == nullptr)
+        return tl::make_unexpected(Error(TextureErr::BadInput));
+    return check_rust_status(btu_tex_decompress(tex_));
+}
+
+auto Texture::make_transparent_alpha() noexcept -> ResultError
+{
+    if (tex_ == nullptr)
+        return tl::make_unexpected(Error(TextureErr::BadInput));
+    return check_rust_status(btu_tex_make_transparent_alpha(tex_));
+}
+
+auto Texture::convert(const DXGI_FORMAT format) noexcept -> ResultError
+{
+    if (tex_ == nullptr)
+        return tl::make_unexpected(Error(TextureErr::BadInput));
+    return check_rust_status(btu_tex_convert(tex_, static_cast<std::int32_t>(format)));
+}
+
+auto Texture::resize(const Dimension dim) noexcept -> ResultError
+{
+    if (tex_ == nullptr || dim.w > UINT32_MAX || dim.h > UINT32_MAX)
+        return tl::make_unexpected(Error(TextureErr::BadInput));
+    return check_rust_status(btu_tex_resize(tex_, static_cast<std::uint32_t>(dim.w),
+                                            static_cast<std::uint32_t>(dim.h)));
+}
+
+auto Texture::generate_mipmaps() noexcept -> ResultError
+{
+    if (tex_ == nullptr)
+        return tl::make_unexpected(Error(TextureErr::BadInput));
+    return check_rust_status(btu_tex_generate_mipmaps(tex_));
+}
+
+auto Texture::operator==(const Texture &other) const noexcept -> bool
+{
+    if (load_path_ != other.load_path_)
+        return false;
+    if (tex_ == nullptr || other.tex_ == nullptr)
+        return tex_ == other.tex_;
+    return btu_tex_equal(tex_, other.tex_) != 0;
+}
+
 auto load(Path path) noexcept -> tl::expected<Texture, Error>
 {
-    Texture tex;
-    tex.set_load_path(std::move(path));
-
-    TexMetadata info{};
-    const auto load_path = tex.get_load_path().wstring();
-    auto hr              = LoadFromDDSFile(load_path.c_str(), DirectX::DDS_FLAGS_NONE, &info, tex.get());
-    if (FAILED(hr))
-    {
-        // Maybe it's a TGA then?
-        const auto hr2 = LoadFromTGAFile(load_path.c_str(), DirectX::TGA_FLAGS_NONE, &info, tex.get());
-        if (FAILED(hr2))
-            return tl::make_unexpected(error_from_hresult(hr)); // preserve original error
-    }
-    return tex;
+    auto data = common::read_file(path);
+    if (!data)
+        return tl::make_unexpected(data.error());
+    return load(std::move(path), std::span<std::byte>{*data});
 }
 
 auto load(Path relative_path, const std::span<std::byte> data) noexcept -> tl::expected<Texture, Error>
 {
-    Texture tex;
-    tex.set_load_path(std::move(relative_path));
+    auto texture = Texture{};
+    const auto *bytes = reinterpret_cast<const std::uint8_t *>(data.data());
+    const auto status = btu_tex_load(bytes, data.size(), &texture.tex_);
+    if (status != 0)
+        return tl::make_unexpected(error_from_rust(status));
 
-    TexMetadata info{};
-    const auto hr = LoadFromDDSMemory(data.data(), data.size(), DirectX::DDS_FLAGS_NONE, &info, tex.get());
-    if (FAILED(hr))
-    {
-        // Maybe it's a TGA then?
-        const auto hr2 = LoadFromTGAMemory(data.data(), data.size(), DirectX::TGA_FLAGS_NONE, &info, tex.get());
-        if (FAILED(hr2))
-            return tl::make_unexpected(error_from_hresult(hr)); // preserve original error
-    }
-    return tex;
+    texture.set_load_path(std::move(relative_path));
+    return texture;
 }
 
 auto save(const Texture &tex, const Path &path) noexcept -> ResultError
 {
-    const auto res = SaveToDDSFile(tex.get().GetImages(),
-                                   tex.get().GetImageCount(),
-                                   tex.get().GetMetadata(),
-                                   DirectX::DDS_FLAGS_NONE,
-                                   path.wstring().c_str());
-    if (FAILED(res))
-        return tl::make_unexpected(error_from_hresult(res));
-    return {};
+    auto data = save(tex);
+    if (!data)
+        return tl::make_unexpected(data.error());
+    return common::write_file(path, *data);
 }
 
 auto save(const Texture &tex) noexcept -> tl::expected<std::vector<std::byte>, Error>
 {
-    auto blob      = DirectX::Blob{};
-    const auto res = SaveToDDSMemory(tex.get().GetImages(),
-                                     tex.get().GetImageCount(),
-                                     tex.get().GetMetadata(),
-                                     DirectX::DDS_FLAGS_NONE,
-                                     blob);
-    if (FAILED(res))
-        return tl::make_unexpected(error_from_hresult(res));
+    if (tex.tex_ == nullptr)
+        return tl::make_unexpected(Error(TextureErr::BadInput));
 
-    // NOLINTBEGIN(cppcoreguidelines-pro-bounds-pointer-arithmetic)
-    return std::vector(reinterpret_cast<std::byte *>(blob.GetBufferPointer()),
-                       reinterpret_cast<std::byte *>(blob.GetBufferPointer()) + blob.GetBufferSize());
-    // NOLINTEND(cppcoreguidelines-pro-bounds-pointer-arithmetic)
+    auto buffer = RustBufferOwner{};
+    if (const auto status = btu_tex_save(tex.tex_, &buffer.value); status != 0)
+        return tl::make_unexpected(error_from_rust(status));
+
+    try
+    {
+        return copy_buffer(buffer.value);
+    }
+    catch (const std::bad_alloc &)
+    {
+        return tl::make_unexpected(Error(TextureErr::MemoryAllocation));
+    }
 }
 } // namespace btu::tex

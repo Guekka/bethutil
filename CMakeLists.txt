@@ -13,6 +13,8 @@ if("${PROJECT_SOURCE_DIR}" STREQUAL "${PROJECT_BINARY_DIR}")
 endif()
 
 option(BETHUTIL_BUILD_SRC "whether we should build the library itself" ON)
+option(BETHUTIL_TEX_MIPPLE_BACKEND
+       "Use Mipple for supported texture operations in the Rust backend" OFF)
 if("${BETHUTIL_BUILD_SRC}")
   add_subdirectory(src)
 endif()
@@ -30,4 +32,9 @@ endif()
 option(BETHUTIL_BUILD_DOCS "whether we should build documentation" OFF)
 if("${BETHUTIL_BUILD_DOCS}")
   add_subdirectory(docs)
+endif()
+
+option(BETHUTIL_BUILD_BENCHMARKS "whether to build optional benchmarks" OFF)
+if("${BETHUTIL_BUILD_BENCHMARKS}")
+  add_subdirectory(benchmarks/tex)
 endif()

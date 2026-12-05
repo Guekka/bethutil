@@ -10,9 +10,8 @@
       "name": "vcpkg-cmake-config",
       "host": true
     },
-    "bc7enc",
     "bshoshany-thread-pool",
-    "directxtex",
+    "directx-headers",
     "flux",
     "mpsc-channel",
     "nifly",

@@ -1,14 +1,20 @@
-include("${CMAKE_CURRENT_LIST_DIR}/@PROJECT_NAME@-targets.cmake")
 include(CMakeFindDependencyMacro)
 
 find_dependency("bsa")
 find_dependency("nifly")
 find_dependency("tl-expected")
-find_dependency("directxtex")
-find_dependency("bc7enc")
+find_dependency("directx-headers")
 find_dependency("mpsc_channel")
 find_dependency("nlohmann_json")
 find_dependency("reproc++")
 find_dependency("crunch2")
+
+if(NOT TARGET bethutil::tex_rust)
+    add_library(bethutil::tex_rust STATIC IMPORTED)
+    set_target_properties(bethutil::tex_rust PROPERTIES
+        IMPORTED_LOCATION "${CMAKE_CURRENT_LIST_DIR}/../../@RUST_TEX_INSTALL_FILENAME@")
+endif()
+
+include("${CMAKE_CURRENT_LIST_DIR}/@PROJECT_NAME@-targets.cmake")
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_LIST_DIR}")

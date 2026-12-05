@@ -11,16 +11,16 @@
 
 #include <btu/common/algorithms.hpp>
 #include <btu/common/metaprogramming.hpp>
-#include <btu/tex/dxtex.hpp>
+#include <btu/tex/dxgi.hpp>
 
 namespace btu::tex {
 auto optimize(Texture &&file, OptimizationSteps sets, CompressionDevice &dev) noexcept -> Result
 {
-    const auto &info = file.get().GetMetadata();
+    const auto info = file.info();
     // All operations require a decompressed texture.
-    const auto must_decompress = DirectX::IsCompressed(info.format);
+    const auto must_decompress = format_is_compressed(info.format);
     // Special case - force conversion if result shouldn't have alpha to get rid of alpha bits that are added by DirectX.
-    const auto should_convert = sets.convert || must_decompress || !DirectX::HasAlpha(sets.best_format);
+    const auto should_convert = sets.convert || must_decompress || !format_has_alpha(sets.best_format);
     auto res                  = Result{std::move(file)};
 
     if (must_decompress)
@@ -34,7 +34,7 @@ auto optimize(Texture &&file, OptimizationSteps sets, CompressionDevice &dev) no
         res = std::move(res).and_then(BTU_RESOLVE_OVERLOAD(generate_mipmaps));
 
     // We have uncompressed the texture. If it was compressed, it's best to convert it to a better format
-    const auto cur_format_is_same_as_best = res && res->get().GetMetadata().format == sets.best_format;
+    const auto cur_format_is_same_as_best = res && res->info().format == sets.best_format;
 
     if (should_convert && !cur_format_is_same_as_best)
     {
@@ -42,7 +42,7 @@ auto optimize(Texture &&file, OptimizationSteps sets, CompressionDevice &dev) no
         res      = std::move(res)
                   // // safety check: make sure we don't remove the alpha
                   .and_then([&](Texture &&tex) -> Result {
-                      if (!DirectX::HasAlpha(out) && !tex.get().IsAlphaAllOpaque())
+                      if (!format_has_alpha(out) && !tex.alpha_all_opaque())
                           return tl::make_unexpected(Error(TextureErr::BadInput));
                       return std::move(tex);
                   })
@@ -78,34 +78,30 @@ auto optimize(CrunchTexture &&file,
 /// To fix this, alpha has to be made transparent
 [[nodiscard]] static auto transparent_alpha_required(const Texture &file, const Settings &sets) -> bool
 {
-    const auto &tex         = file.get();
     const auto path         = canonize_path(file.get_load_path());
     const bool is_landscape = common::contains(sets.landscape_textures, path);
     if (!is_landscape)
         return false;
 
-    return tex.IsAlphaAllOpaque();
+    return file.alpha_all_opaque();
 }
 
-[[nodiscard]] static auto is_bad_cubemap(const TexMetadata &info) noexcept -> bool
+[[nodiscard]] static auto is_bad_cubemap(const TextureInfo &info) noexcept -> bool
 {
-    const bool is_cubemap   = info.IsCubemap();
-    const bool uncompressed = !DirectX::IsCompressed(info.format);
+    const bool is_cubemap   = info.is_cubemap;
+    const bool uncompressed = !format_is_compressed(info.format);
 
-    const bool opaque_alpha = info.GetAlphaMode() == DirectX::TEX_ALPHA_MODE::TEX_ALPHA_MODE_OPAQUE;
-    const bool no_alpha     = !DirectX::HasAlpha(info.format);
+    const bool opaque_alpha = info.alpha_mode == 3; // DDS alpha mode OPAQUE
+    const bool no_alpha     = !format_has_alpha(info.format);
     const bool bad_alpha    = opaque_alpha || no_alpha;
 
     return is_cubemap && uncompressed && bad_alpha;
 }
 
-[[nodiscard]] static auto has_opaque_alpha(const ScratchImage &tex) noexcept -> bool
+[[nodiscard]] static auto has_opaque_alpha(const Texture &tex) noexcept -> bool
 {
-    using enum DirectX::TEX_ALPHA_MODE;
-
-    const auto has_alpha  = DirectX::HasAlpha(tex.GetMetadata().format);
-    const auto alpha_mode = tex.GetMetadata().GetAlphaMode();
-    return !has_alpha || alpha_mode == TEX_ALPHA_MODE_OPAQUE || tex.IsAlphaAllOpaque();
+    const auto info = tex.info();
+    return !format_has_alpha(info.format) || info.alpha_mode == 3 || tex.alpha_all_opaque();
 }
 
 template<class Tex>
@@ -134,7 +130,7 @@ template<class Tex>
 
 [[nodiscard]] static auto conversion_required(const Texture &file, const Settings &sets) noexcept -> bool
 {
-    const auto &info = file.get().GetMetadata();
+    const auto info = file.info();
 
     const bool forbidden_format = sets.use_format_whitelist
                                   && !common::contains(sets.allowed_formats, info.format);
@@ -164,12 +160,11 @@ template<class Tex>
                                              const Settings &sets,
                                              const bool force_alpha) noexcept -> DXGI_FORMAT
 {
-    const auto &tex  = file.get();
-    const auto &info = tex.GetMetadata();
+    const auto info = file.info();
 
     return guess_best_format(info.format,
                              sets.output_format,
-                             GuessBestFormatArgs{.opaque_alpha     = has_opaque_alpha(tex),
+                             GuessBestFormatArgs{.opaque_alpha     = has_opaque_alpha(file),
                                                  .allow_compressed = sets.compress && can_be_compressed(file),
                                                  .force_alpha      = force_alpha});
 }
@@ -190,8 +185,7 @@ template<class Tex>
 
 auto compute_optimization_steps(const Texture &file, const Settings &sets) noexcept -> OptimizationSteps
 {
-    const auto &tex  = file.get();
-    const auto &info = tex.GetMetadata();
+    const auto info = file.info();
 
     auto res = OptimizationSteps{};
 
@@ -199,7 +193,7 @@ auto compute_optimization_steps(const Texture &file, const Settings &sets) noexc
     res.convert = conversion_required(file, sets);
 
     // Do not compress the image if already compressed.
-    if (sets.compress && !DirectX::IsCompressed(info.format))
+    if (sets.compress && !format_is_compressed(info.format))
         res.convert = true;
 
     const auto dim = Dimension{.w = info.width, .h = info.height};
@@ -212,9 +206,9 @@ auto compute_optimization_steps(const Texture &file, const Settings &sets) noexc
         if (transparent_alpha_required(file, sets))
             res.add_transparent_alpha = true;
 
-    const bool opt_mip = optimal_mip_count(file.get_dimension()) == info.mipLevels;
+    const bool opt_mip = optimal_mip_count(file.get_dimension()) == info.mip_levels;
     if ((sets.mipmaps && !opt_mip)
-        || (info.mipLevels > 1 && res.resize)) // resize removes mips if there are any, regenerate them
+        || (info.mip_levels > 1 && res.resize)) // resize removes mips if there are any, regenerate them
         res.mipmaps = true;
 
     // I prefer to keep steps independent, but this one has to depend on add_transparent_alpha. If we add an alpha, the output format must have alpha
@@ -272,7 +266,7 @@ auto Settings::get(const Game game) noexcept -> const Settings &
                 DXGI_FORMAT_B8G8R8X8_UNORM,
             }, // Older titles only support DXT1-DXT5 compression.
             .output_format = {.uncompressed = DXGI_FORMAT_B8G8R8A8_UNORM,
-                              .uncompressed_without_alpha = DXGI_FORMAT_B8G8R8X8_UNORM,
+                              .uncompressed_without_alpha = DXGI_FORMAT_R8G8B8A8_UNORM,
                               .compressed = DXGI_FORMAT_BC3_UNORM,
                               .compressed_without_alpha = DXGI_FORMAT_BC1_UNORM},
             .landscape_textures = {}, // Unknown
