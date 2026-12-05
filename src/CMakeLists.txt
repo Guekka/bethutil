@@ -30,6 +30,7 @@ set(HEADER_FILES
     "${INCLUDE_DIR}/btu/tex/error_code.hpp"
     "${INCLUDE_DIR}/btu/tex/compression_device.hpp"
     "${INCLUDE_DIR}/btu/tex/dimension.hpp"
+    "${INCLUDE_DIR}/btu/tex/dxgi.hpp"
     "${INCLUDE_DIR}/btu/tex/dxtex.hpp"
     "${INCLUDE_DIR}/btu/tex/formats.hpp"
     "${INCLUDE_DIR}/btu/tex/functions.hpp"
@@ -58,9 +59,9 @@ set(SOURCE_FILES
     "${SOURCE_DIR}/tex/compression_device.cpp"
     "${SOURCE_DIR}/tex/formats.cpp"
     "${SOURCE_DIR}/tex/functions.cpp"
-    "${SOURCE_DIR}/tex/functions_compress_bc7.cpp"
     "${SOURCE_DIR}/tex/optimize.cpp"
     "${SOURCE_DIR}/tex/texture.cpp"
+    "${SOURCE_DIR}/tex/rust_ffi.hpp"
     "${SOURCE_DIR}/tex/crunch_texture.cpp"
     "${SOURCE_DIR}/tex/crunch_functions.cpp"
     "${SOURCE_DIR}/tex/error_code.cpp")
@@ -91,11 +92,62 @@ target_link_libraries("${PROJECT_NAME}" PRIVATE tl::expected)
 find_package(nifly CONFIG REQUIRED)
 target_link_libraries("${PROJECT_NAME}" PRIVATE nifly)
 
-find_package(directxtex CONFIG REQUIRED)
-target_link_libraries("${PROJECT_NAME}" PUBLIC Microsoft::DirectXTex)
+find_package(directx-headers CONFIG REQUIRED)
+target_link_libraries("${PROJECT_NAME}" PUBLIC Microsoft::DirectX-Headers)
 
-find_package(bc7enc CONFIG REQUIRED)
-target_link_libraries("${PROJECT_NAME}" PRIVATE bc7enc::bc7enc)
+include(GNUInstallDirs)
+
+find_program(CARGO_EXECUTABLE cargo REQUIRED)
+find_package(Threads REQUIRED)
+
+set(RUST_CRATE_DIR "${ROOT_DIR}/rust/btu_tex")
+set(RUST_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/rust-target")
+set(BETHUTIL_CARGO_TARGET_DIR "${RUST_TARGET_DIR}" CACHE PATH
+    "Cargo target directory used to build bethutil_tex")
+set(RUST_TEX_FEATURE_ARGS)
+if(BETHUTIL_TEX_MIPPLE_BACKEND)
+  list(APPEND RUST_TEX_FEATURE_ARGS --features mipple-backend)
+endif()
+file(GLOB_RECURSE RUST_TEX_SOURCES CONFIGURE_DEPENDS "${RUST_CRATE_DIR}/src/*.rs")
+list(APPEND RUST_TEX_SOURCES
+     "${RUST_CRATE_DIR}/Cargo.toml"
+     "${RUST_CRATE_DIR}/Cargo.lock")
+
+if(WIN32)
+  set(RUST_TEX_LIBRARY "${RUST_TARGET_DIR}/release/bethutil_tex.lib")
+  set(RUST_CARGO_TEX_LIBRARY "${BETHUTIL_CARGO_TARGET_DIR}/release/bethutil_tex.lib")
+  set(RUST_TEX_INSTALL_FILENAME "bethutil_tex.lib")
+else()
+  set(RUST_TEX_LIBRARY "${RUST_TARGET_DIR}/release/libbethutil_tex.a")
+  set(RUST_CARGO_TEX_LIBRARY "${BETHUTIL_CARGO_TARGET_DIR}/release/libbethutil_tex.a")
+  set(RUST_TEX_INSTALL_FILENAME "libbethutil_tex.a")
+endif()
+
+add_custom_command(
+  OUTPUT "${RUST_TEX_LIBRARY}"
+  COMMAND
+    "${CMAKE_COMMAND}" -E env "CARGO_TARGET_DIR=${BETHUTIL_CARGO_TARGET_DIR}"
+    "${CARGO_EXECUTABLE}" build --locked --release ${RUST_TEX_FEATURE_ARGS} --manifest-path
+    "${RUST_CRATE_DIR}/Cargo.toml"
+  COMMAND "${CMAKE_COMMAND}" -E make_directory "${RUST_TARGET_DIR}/release"
+  COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${RUST_CARGO_TEX_LIBRARY}"
+          "${RUST_TEX_LIBRARY}"
+  DEPENDS ${RUST_TEX_SOURCES}
+  WORKING_DIRECTORY "${RUST_CRATE_DIR}"
+  COMMENT "Building Rust texture library"
+  VERBATIM)
+add_custom_target(btu_tex_rust_build DEPENDS "${RUST_TEX_LIBRARY}")
+add_dependencies("${PROJECT_NAME}" btu_tex_rust_build)
+add_library(bethutil::tex_rust STATIC IMPORTED GLOBAL)
+set_target_properties(bethutil::tex_rust PROPERTIES
+                      IMPORTED_LOCATION "${RUST_TEX_LIBRARY}")
+target_link_libraries("${PROJECT_NAME}" PRIVATE bethutil::tex_rust Threads::Threads)
+if(CMAKE_DL_LIBS)
+  target_link_libraries("${PROJECT_NAME}" PRIVATE ${CMAKE_DL_LIBS})
+endif()
+if(UNIX AND NOT APPLE)
+  target_link_libraries("${PROJECT_NAME}" PRIVATE m)
+endif()
 
 find_path(BSHOSHANY_THREAD_POOL_INCLUDE_DIRS "BS_thread_pool.hpp")
 target_include_directories("${PROJECT_NAME}"
@@ -142,9 +194,9 @@ target_include_directories(
           "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>")
 
 include(CMakePackageConfigHelpers)
-include(GNUInstallDirs)
 
 install(TARGETS "${PROJECT_NAME}" EXPORT "${PROJECT_NAME}-targets")
+install(FILES "${RUST_TEX_LIBRARY}" DESTINATION "${CMAKE_INSTALL_LIBDIR}")
 
 install(
   EXPORT "${PROJECT_NAME}-targets"

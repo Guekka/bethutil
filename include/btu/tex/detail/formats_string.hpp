@@ -5,7 +5,7 @@
 
 #pragma once
 #include <btu/common/json.hpp>
-#include <btu/tex/dxtex.hpp>
+#include <btu/tex/dxgi.hpp>
 
 #include <array>
 #include <string>

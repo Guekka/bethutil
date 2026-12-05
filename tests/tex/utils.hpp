@@ -25,12 +25,6 @@ struct StringMaker<btu::tex::Dimension>
         return "{" + ts(value.w) + ", " + ts(value.h) + "}";
     }
 };
-template<>
-struct StringMaker<btu::tex::ScratchImage>
-{
-    static auto convert(const btu::tex::ScratchImage & /*unused*/) -> std::string { return "scratch_image"; }
-};
-
 } // namespace Catch
 
 inline auto load_tex(const Path &path) -> btu::tex::Texture
@@ -45,23 +39,10 @@ inline auto load_tex(const Path &path) -> btu::tex::Texture
 /// This function compares two textures using MSE and returns true if they are almost equal
 inline auto compute_mse(const btu::tex::Texture &lhs, const btu::tex::Texture &rhs) -> float
 {
-    REQUIRE(lhs.get().GetMetadata() == rhs.get().GetMetadata());
-    const size_t img_count = lhs.get().GetImageCount();
-
-    float total_mse = 0; //  average of MSEs for each subimage
-    for (size_t i = 0; i < img_count; ++i)
-    {
-        const auto &lhs_sub = lhs.get_images()[i];
-        const auto &rhs_sub = rhs.get_images()[i];
-
-        float mse     = 0;
-        const auto hr = ComputeMSE(lhs_sub, rhs_sub, mse, nullptr);
-        REQUIRE(SUCCEEDED(hr));
-
-        total_mse += mse;
-    }
-    total_mse /= static_cast<float>(img_count);
-    return total_mse;
+    REQUIRE(lhs.info() == rhs.info());
+    const auto mse = lhs.mse(rhs);
+    REQUIRE(mse.has_value());
+    return *mse;
 }
 
 enum class Approve

@@ -3,7 +3,6 @@
 #include <crunch/crnlib.h>
 
 #include <algorithm>
-#include <thread>
 
 namespace btu::tex {
 using crnlib::dxt_image;
@@ -79,9 +78,9 @@ auto convert(CrunchTexture &&file, const DXGI_FORMAT format) -> ResultCrunch
     // Default compression arguments.
     dxt_image::pack_params pack_params;
 
-    // Crunch is capped to 16 threads total, but it should be handled internally.
-    const auto threads               = std::thread::hardware_concurrency();
-    pack_params.m_num_helper_threads = (threads != 0 ? threads : 1) - 1;
+    // Larger helper pools produce nondeterministic DXT5 output on the fixtures.
+    // One helper retains two-worker parallelism while keeping the result stable.
+    pack_params.m_num_helper_threads = 1;
 
     // Disable endpoint caching for best and deterministic results. Time savings are nearly non-existent.
     pack_params.m_endpoint_caching = false;

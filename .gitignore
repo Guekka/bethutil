@@ -80,6 +80,7 @@
 
 # CMake
 cmake-build-*/
+rust/btu_tex/target/
 
 # Mongo Explorer plugin
 .idea/**/mongoSettings.xml

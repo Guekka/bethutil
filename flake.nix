@@ -19,10 +19,12 @@
         default = pkgs.mkShell {
           nativeBuildInputs = [
             pkgs.cmake
+            pkgs.cargo
             pkgs.ninja
             pkgs.pkg-config
             pkgs.vcpkg
             pkgs.gcc
+            pkgs.rustc
             pkgs.gcovr
             pkgs.libgccjit
             pkgs.lz4

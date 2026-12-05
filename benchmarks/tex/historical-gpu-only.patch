@@ -1,0 +1,27 @@
+diff --git a/src/tex/functions.cpp b/src/tex/functions.cpp
+--- a/src/tex/functions.cpp
++++ b/src/tex/functions.cpp
+@@ -5,4 +5,7 @@
+ 
+ #include <algorithm>
+ 
++// Benchmark-only: do not measure the historical CPU BC7 fallback.
++#define BETHUTIL_HISTORICAL_GPU_ONLY_BENCHMARK 1
++
+ namespace btu::tex {
+@@ -103,5 +106,8 @@ static auto compress_bc7(const ScratchImage &image,
+     if (applied)
+         return bc7_ret;
+ #endif
+ 
++#if defined(BETHUTIL_HISTORICAL_GPU_ONLY_BENCHMARK)
++    return E_FAIL;
++#else
+     // Slower BC7 implementation, but faster than DirectXTex.
+@@ -147,5 +153,6 @@ static auto compress_bc7(const ScratchImage &image,
+         if (!res)
+             return E_FAIL;
+     }
+     return S_OK;
++#endif
+ }

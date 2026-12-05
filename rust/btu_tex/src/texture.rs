@@ -1,0 +1,1063 @@
+use std::io::Cursor;
+
+use fast_image_resize::{
+    images::{Image, ImageRef},
+    FilterType, PixelType, ResizeAlg, ResizeOptions, Resizer,
+};
+use image_dds::{
+    ddsfile::{
+        AlphaMode, Caps2, D3D10ResourceDimension, D3DFormat, Dds, DxgiFormat, FourCC, HeaderFlags,
+        NewD3dParams, NewDxgiParams, PixelFormat, PixelFormatFlags,
+    },
+    ImageFormat, Mipmaps, Quality, Surface, SurfaceRgba8,
+};
+use num_traits::FromPrimitive;
+use rayon::prelude::*;
+
+use crate::format::Format;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TextureError {
+    #[default]
+    Unknown,
+    BadInput,
+    MemoryAllocation,
+    WriteFailure,
+    ReadFailure,
+}
+
+pub type Result<T> = std::result::Result<T, TextureError>;
+
+impl From<image_dds::error::SurfaceError> for TextureError {
+    fn from(_: image_dds::error::SurfaceError) -> Self {
+        Self::BadInput
+    }
+}
+
+impl From<image_dds::CreateDdsError> for TextureError {
+    fn from(_: image_dds::CreateDdsError) -> Self {
+        Self::WriteFailure
+    }
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct TextureInfo {
+    pub width: u32,
+    pub height: u32,
+    pub depth: u32,
+    pub array_size: u32,
+    pub mip_levels: u32,
+    pub format: i32,
+    pub alpha_mode: u32,
+    pub is_cubemap: u32,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Texture {
+    pub width: u32,
+    pub height: u32,
+    pub depth: u32,
+    pub layers: u32,
+    pub mip_levels: u32,
+    pub format: Format,
+    pub alpha_mode: u32,
+    pub is_cubemap: bool,
+    pub data: Vec<u8>,
+}
+
+impl Texture {
+    pub fn from_bytes(bytes: &[u8]) -> Result<Self> {
+        if bytes.starts_with(b"DDS ") {
+            let dds = Dds::read(&mut Cursor::new(bytes)).map_err(|_| TextureError::ReadFailure)?;
+            return Self::from_dds(&dds);
+        }
+
+        let image = image::load_from_memory_with_format(bytes, image::ImageFormat::Tga)
+            .map_err(|_| TextureError::ReadFailure)?
+            .to_rgba8();
+        Ok(Self {
+            width: image.width(),
+            height: image.height(),
+            depth: 1,
+            layers: 1,
+            mip_levels: 1,
+            format: Format::Rgba8Unorm,
+            alpha_mode: 0,
+            is_cubemap: false,
+            data: image.into_raw(),
+        })
+    }
+
+    fn from_dds(dds: &Dds) -> Result<Self> {
+        let surface = Surface::from_dds(dds).map_err(|_| TextureError::ReadFailure)?;
+        let format =
+            Format::from_image_format(surface.image_format).ok_or(TextureError::ReadFailure)?;
+        let alpha_mode = dds
+            .header10
+            .as_ref()
+            .map(|header| header.alpha_mode as u32)
+            .unwrap_or(0);
+        let is_cubemap = dds.header.caps2.contains(Caps2::CUBEMAP)
+            || dds.header10.as_ref().is_some_and(|header| {
+                header
+                    .misc_flag
+                    .contains(image_dds::ddsfile::MiscFlag::TEXTURECUBE)
+            });
+
+        Ok(Self {
+            width: surface.width,
+            height: surface.height,
+            depth: surface.depth,
+            layers: surface.layers,
+            mip_levels: surface.mipmaps,
+            format,
+            alpha_mode,
+            is_cubemap,
+            data: surface.data.to_vec(),
+        })
+    }
+
+    pub fn create(info: TextureInfo) -> Result<Self> {
+        if info.width == 0 || info.height == 0 || info.depth == 0 || info.array_size == 0 {
+            return Err(TextureError::BadInput);
+        }
+        let format = Format::from_raw(info.format);
+        let image_format = format.image_format().ok_or(TextureError::BadInput)?;
+        let layers = info
+            .array_size
+            .checked_mul(if info.is_cubemap != 0 { 6 } else { 1 })
+            .ok_or(TextureError::BadInput)?;
+        let mip_levels = info.mip_levels.max(1);
+        let mut data = Vec::new();
+        for _layer in 0..layers {
+            for mip in 0..mip_levels {
+                let width = mip_dimension(info.width, mip);
+                let height = mip_dimension(info.height, mip);
+                let depth = mip_dimension(info.depth, mip);
+                let size = image_data_size(image_format, width, height, depth)
+                    .ok_or(TextureError::BadInput)?;
+                data.resize(
+                    data.len().checked_add(size).ok_or(TextureError::BadInput)?,
+                    0,
+                );
+            }
+        }
+
+        Ok(Self {
+            width: info.width,
+            height: info.height,
+            depth: info.depth,
+            layers,
+            mip_levels,
+            format,
+            alpha_mode: info.alpha_mode,
+            is_cubemap: info.is_cubemap != 0,
+            data,
+        })
+    }
+
+    pub fn info(&self) -> TextureInfo {
+        TextureInfo {
+            width: self.width,
+            height: self.height,
+            depth: self.depth,
+            array_size: if self.is_cubemap {
+                (self.layers / 6).max(1)
+            } else {
+                self.layers
+            },
+            mip_levels: self.mip_levels,
+            format: self.format as i32,
+            alpha_mode: self.alpha_mode,
+            is_cubemap: u32::from(self.is_cubemap),
+        }
+    }
+
+    fn as_surface(&self) -> Result<Surface<&[u8]>> {
+        Ok(Surface {
+            width: self.width,
+            height: self.height,
+            depth: self.depth,
+            layers: self.layers,
+            mipmaps: self.mip_levels,
+            image_format: self.format.image_format().ok_or(TextureError::BadInput)?,
+            data: &self.data,
+        })
+    }
+
+    fn rgba8_surface(&self) -> Result<image_dds::SurfaceRgba8<Vec<u8>>> {
+        self.as_surface()?.decode_rgba8().map_err(Into::into)
+    }
+
+    pub fn mip_data(&self, layer: u32, mip: u32) -> Result<&[u8]> {
+        if layer >= self.layers || mip >= self.mip_levels {
+            return Err(TextureError::BadInput);
+        }
+        let image_format = self.format.image_format().ok_or(TextureError::BadInput)?;
+        let mut offset = 0usize;
+        for _ in 0..layer {
+            for level in 0..self.mip_levels {
+                offset = offset
+                    .checked_add(
+                        image_data_size(
+                            image_format,
+                            mip_dimension(self.width, level),
+                            mip_dimension(self.height, level),
+                            mip_dimension(self.depth, level),
+                        )
+                        .ok_or(TextureError::BadInput)?,
+                    )
+                    .ok_or(TextureError::BadInput)?;
+            }
+        }
+        for level in 0..mip {
+            offset = offset
+                .checked_add(
+                    image_data_size(
+                        image_format,
+                        mip_dimension(self.width, level),
+                        mip_dimension(self.height, level),
+                        mip_dimension(self.depth, level),
+                    )
+                    .ok_or(TextureError::BadInput)?,
+                )
+                .ok_or(TextureError::BadInput)?;
+        }
+        let size = image_data_size(
+            image_format,
+            mip_dimension(self.width, mip),
+            mip_dimension(self.height, mip),
+            mip_dimension(self.depth, mip),
+        )
+        .ok_or(TextureError::BadInput)?;
+        self.data
+            .get(offset..offset.checked_add(size).ok_or(TextureError::BadInput)?)
+            .ok_or(TextureError::BadInput)
+    }
+
+    pub fn mip_rgba8(&self, layer: u32, mip: u32) -> Result<Vec<u8>> {
+        if layer >= self.layers || mip >= self.mip_levels {
+            return Err(TextureError::BadInput);
+        }
+        Ok(self
+            .as_surface()?
+            .decode_layers_mipmaps_rgba8(layer..layer + 1, mip..mip + 1)?
+            .data)
+    }
+
+    pub fn to_dds(&self) -> Result<Dds> {
+        let mipmap_levels = (self.mip_levels > 1).then_some(self.mip_levels);
+        let caps2 = self
+            .is_cubemap
+            .then_some(Caps2::CUBEMAP | Caps2::CUBEMAP_ALLFACES);
+
+        if self.is_cubemap && (self.depth != 1 || self.layers % 6 != 0) {
+            return Err(TextureError::BadInput);
+        }
+
+        let can_use_legacy_header = self.alpha_mode == AlphaMode::Unknown as u32
+            && ((!self.is_cubemap && self.layers == 1) || (self.is_cubemap && self.layers == 6));
+        let legacy_format = can_use_legacy_header
+            .then(|| legacy_dds_format(self.format))
+            .flatten();
+
+        let mut dds = if let Some(format) = legacy_format {
+            Dds::new_d3d(NewD3dParams {
+                height: self.height,
+                width: self.width,
+                depth: (self.depth > 1).then_some(self.depth),
+                format,
+                mipmap_levels,
+                caps2,
+            })
+            .map_err(|_| TextureError::WriteFailure)?
+        } else {
+            let format = DxgiFormat::from_u32(self.format as u32).ok_or(TextureError::BadInput)?;
+            Dds::new_dxgi(NewDxgiParams {
+                height: self.height,
+                width: self.width,
+                depth: (self.depth > 1).then_some(self.depth),
+                format,
+                mipmap_levels,
+                array_layers: (self.layers > 1).then_some(self.layers),
+                caps2,
+                is_cubemap: self.is_cubemap,
+                resource_dimension: if self.depth > 1 {
+                    D3D10ResourceDimension::Texture3D
+                } else {
+                    D3D10ResourceDimension::Texture2D
+                },
+                alpha_mode: alpha_mode_from_raw(self.alpha_mode),
+            })
+            .map_err(|_| TextureError::WriteFailure)?
+        };
+
+        if legacy_format.is_some() {
+            set_legacy_pixel_format(&mut dds, self.format);
+        }
+        dds.data.clone_from(&self.data);
+        if let Some(header) = dds.header10.as_mut() {
+            header.alpha_mode = alpha_mode_from_raw(self.alpha_mode);
+            if self.depth > 1 {
+                header.resource_dimension = D3D10ResourceDimension::Texture3D;
+            }
+        }
+        Ok(dds)
+    }
+
+    pub fn to_bytes(&self) -> Result<Vec<u8>> {
+        let dds = self.to_dds()?;
+        let mut cursor = Cursor::new(Vec::new());
+        dds.write(&mut cursor)
+            .map_err(|_| TextureError::WriteFailure)?;
+        let mut bytes = cursor.into_inner();
+        if bytes.len() < 32 {
+            return Err(TextureError::WriteFailure);
+        }
+
+        // DirectXTex writes an explicit depth and mip count of one for 2D
+        // textures and sets DDSD_MIPMAPCOUNT even when the file has one mip.
+        // image_dds omits those fields when they are not needed to describe
+        // the surface, so restore the DirectXTex header convention here.
+        let header_flags =
+            u32::from_le_bytes(bytes[8..12].try_into().unwrap()) | HeaderFlags::MIPMAPCOUNT.bits();
+        bytes[8..12].copy_from_slice(&header_flags.to_le_bytes());
+        bytes[24..28].copy_from_slice(&self.depth.to_le_bytes());
+        bytes[28..32].copy_from_slice(&self.mip_levels.to_le_bytes());
+        Ok(bytes)
+    }
+
+    pub fn alpha_all_opaque(&self) -> Result<bool> {
+        if !self.format.has_alpha() || self.alpha_mode == AlphaMode::Opaque as u32 {
+            return Ok(true);
+        }
+        Ok(self
+            .rgba8_surface()?
+            .data
+            .chunks_exact(4)
+            .all(|pixel| pixel[3] == 255))
+    }
+
+    pub fn decompress(&mut self) -> Result<()> {
+        #[cfg(feature = "mipple-backend")]
+        if let Some((format, data)) = crate::mipple_backend::decode_texture(self)? {
+            self.data = data;
+            self.format = format;
+            return Ok(());
+        }
+
+        if !self.format.is_compressed() {
+            return Err(TextureError::BadInput);
+        }
+        let surface = self.rgba8_surface()?;
+        match self.format {
+            Format::Bc4Unorm => {
+                self.data = surface.data.chunks_exact(4).map(|p| p[0]).collect();
+                self.format = Format::R8Unorm;
+            }
+            Format::Bc5Unorm => {
+                self.data = surface
+                    .data
+                    .chunks_exact(4)
+                    .flat_map(|p| [p[0], p[1]])
+                    .collect();
+                self.format = Format::Rg8Unorm;
+            }
+            _ => {
+                self.data = surface.data;
+                self.format = Format::Rgba8Unorm;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn make_transparent_alpha(&mut self) -> Result<()> {
+        if !self.format.has_alpha() {
+            return Err(TextureError::BadInput);
+        }
+        let mut surface = self.rgba8_surface()?;
+        for pixel in surface.data.chunks_exact_mut(4) {
+            pixel[3] = 0;
+        }
+        self.data = surface.data;
+        self.format = Format::Rgba8Unorm;
+        Ok(())
+    }
+
+    pub fn convert(&mut self, target: Format) -> Result<()> {
+        let target_image_format = target.image_format().ok_or(TextureError::BadInput)?;
+        if self.format == target {
+            return Ok(());
+        }
+        if self.format.is_compressed() && (self.width < 4 || self.height < 4) {
+            return Err(TextureError::BadInput);
+        }
+
+        #[cfg(feature = "mipple-backend")]
+        if let Some(data) = crate::mipple_backend::encode_texture(self, target)? {
+            self.data = data;
+            self.format = target;
+            return Ok(());
+        }
+
+        if let Some(data) = crate::texture_compressor_backend::encode_texture(self, target)? {
+            self.data = data;
+            self.format = target;
+            return Ok(());
+        }
+
+        // Intel's BC4 encoder accepts R8 directly. Avoid expanding height maps
+        // to RGBA and immediately extracting the red channel again.
+        if target == Format::Bc4Unorm
+            && self.format == Format::R8Unorm
+            && self.width >= 4
+            && self.height >= 4
+            && self.width % 4 == 0
+            && self.height % 4 == 0
+            && self.depth == 1
+            && self.layers == 1
+            && self.mip_levels == 1
+        {
+            self.data = intel_tex_2::bc4::compress_blocks(&intel_tex_2::RSurface {
+                width: self.width,
+                height: self.height,
+                stride: self.width,
+                data: &self.data,
+            });
+            self.format = target;
+            return Ok(());
+        }
+
+        let rgba = self.rgba8_surface()?;
+        if target.is_compressed() {
+            let source = SurfaceRgba8 {
+                width: self.width,
+                height: self.height,
+                depth: self.depth,
+                layers: self.layers,
+                mipmaps: self.mip_levels,
+                data: rgba.data,
+            };
+            let encoded = source
+                .encode(target_image_format, Quality::Fast, Mipmaps::FromSurface)
+                .map_err(|_| TextureError::BadInput)?;
+            self.data = encoded.data;
+        } else {
+            self.data = encode_uncompressed(target, &rgba.data)?;
+        }
+        self.format = target;
+        Ok(())
+    }
+
+    pub fn resize(&mut self, width: u32, height: u32) -> Result<()> {
+        if width == 0 || height == 0 || self.depth != 1 {
+            return Err(TextureError::BadInput);
+        }
+        if self.format.is_compressed() {
+            self.decompress()?;
+        }
+        if self.pixel_type().is_none() {
+            let rgba = self.rgba8_surface()?;
+            self.data = rgba.data;
+            self.format = Format::Rgba8Unorm;
+        }
+
+        #[cfg(feature = "mipple-backend")]
+        if width == (self.width / 2).max(1)
+            && height == (self.height / 2).max(1)
+            && crate::mipple_backend::supports_uncompressed(self.format)
+        {
+            let mut data = Vec::new();
+            let mut supported = true;
+            for layer in 0..self.layers {
+                let source = self.mip_data(layer, 0)?;
+                if let Some(resized) = crate::mipple_backend::downsample_2x(
+                    self.format,
+                    self.width,
+                    self.height,
+                    source,
+                ) {
+                    data.extend_from_slice(&resized);
+                } else {
+                    supported = false;
+                    break;
+                }
+            }
+            if supported {
+                self.width = width;
+                self.height = height;
+                self.mip_levels = 1;
+                self.data = data;
+                return Ok(());
+            }
+        }
+
+        let pixel_type = self.pixel_type().ok_or(TextureError::BadInput)?;
+        let mut data = Vec::new();
+        let mut resizer = Resizer::new();
+        for layer in 0..self.layers {
+            let source = self.mip_data(layer, 0)?;
+            data.extend(resize_image(
+                self.width,
+                self.height,
+                width,
+                height,
+                &source,
+                pixel_type,
+                self.format,
+                &mut resizer,
+            )?);
+        }
+        self.width = width;
+        self.height = height;
+        self.mip_levels = 1;
+        self.data = data;
+        Ok(())
+    }
+
+    pub fn generate_mipmaps(&mut self) -> Result<()> {
+        if self.depth != 1 {
+            return Err(TextureError::BadInput);
+        }
+        if self.format.is_compressed() {
+            self.decompress()?;
+        }
+        if self.pixel_type().is_none() {
+            let rgba = self.rgba8_surface()?;
+            self.data = rgba.data;
+            self.format = Format::Rgba8Unorm;
+        }
+
+        #[cfg(feature = "mipple-backend")]
+        if crate::mipple_backend::supports_uncompressed(self.format) {
+            let mip_levels = mip_count(self.width.max(self.height));
+            let mut data = Vec::new();
+            let mut supported = true;
+            for layer in 0..self.layers {
+                let source = self.mip_data(layer, 0)?;
+                if let Some(chain) =
+                    crate::mipple_backend::mip_chain(self.format, self.width, self.height, source)
+                {
+                    if chain.len() != mip_levels as usize {
+                        supported = false;
+                        break;
+                    }
+                    for mip in chain {
+                        data.extend_from_slice(&mip);
+                    }
+                } else {
+                    supported = false;
+                    break;
+                }
+            }
+            if supported {
+                self.mip_levels = mip_levels;
+                self.data = data;
+                return Ok(());
+            }
+        }
+
+        let pixel_type = self.pixel_type().ok_or(TextureError::BadInput)?;
+        let mip_levels = mip_count(self.width.max(self.height));
+        let mut data = Vec::new();
+        let mut resizer = Resizer::new();
+        for layer in 0..self.layers {
+            let mut width = self.width;
+            let mut height = self.height;
+            let mut mip = self.mip_data(layer, 0)?.to_vec();
+            data.extend_from_slice(&mip);
+            for _level in 1..mip_levels {
+                let next_width = (width / 2).max(1);
+                let next_height = (height / 2).max(1);
+                mip = resize_image(
+                    width,
+                    height,
+                    next_width,
+                    next_height,
+                    &mip,
+                    pixel_type,
+                    self.format,
+                    &mut resizer,
+                )?;
+                data.extend_from_slice(&mip);
+                width = next_width;
+                height = next_height;
+            }
+        }
+        self.mip_levels = mip_levels;
+        self.data = data;
+        Ok(())
+    }
+
+    fn pixel_type(&self) -> Option<PixelType> {
+        match self.format {
+            Format::R8Unorm | Format::R8Snorm => Some(PixelType::U8),
+            Format::Rg8Unorm | Format::Rg8Snorm => Some(PixelType::U8x2),
+            Format::Rgba8Unorm
+            | Format::Rgba8UnormSrgb
+            | Format::Rgba8Snorm
+            | Format::Bgra8Unorm
+            | Format::Bgra8UnormSrgb => Some(PixelType::U8x4),
+            _ => None,
+        }
+    }
+}
+
+pub fn mip_dimension(value: u32, level: u32) -> u32 {
+    (value >> level).max(1)
+}
+
+pub fn mip_count(max_dimension: u32) -> u32 {
+    u32::BITS - max_dimension.max(1).leading_zeros()
+}
+
+fn image_data_size(format: ImageFormat, width: u32, height: u32, depth: u32) -> Option<usize> {
+    use ImageFormat as F;
+    let (block_width, block_height, block_depth, block_bytes) = match format {
+        F::BC1RgbaUnorm | F::BC1RgbaUnormSrgb | F::BC4RUnorm | F::BC4RSnorm => (4, 4, 1, 8),
+        F::BC2RgbaUnorm
+        | F::BC2RgbaUnormSrgb
+        | F::BC3RgbaUnorm
+        | F::BC3RgbaUnormSrgb
+        | F::BC5RgUnorm
+        | F::BC5RgSnorm
+        | F::BC6hRgbUfloat
+        | F::BC6hRgbSfloat
+        | F::BC7RgbaUnorm
+        | F::BC7RgbaUnormSrgb => (4, 4, 1, 16),
+        _ => (1, 1, 1, format_bytes_per_pixel(format)?),
+    };
+    let blocks_wide = width.div_ceil(block_width) as usize;
+    let blocks_high = height.div_ceil(block_height) as usize;
+    let blocks_deep = depth.div_ceil(block_depth) as usize;
+    blocks_wide
+        .checked_mul(blocks_high)?
+        .checked_mul(blocks_deep)?
+        .checked_mul(block_bytes)
+}
+
+fn format_bytes_per_pixel(format: ImageFormat) -> Option<usize> {
+    use ImageFormat as F;
+    Some(match format {
+        F::R8Unorm | F::R8Snorm => 1,
+        F::Rg8Unorm
+        | F::Rg8Snorm
+        | F::R16Unorm
+        | F::R16Snorm
+        | F::R16Float
+        | F::Bgra4Unorm
+        | F::Bgr5A1Unorm => 2,
+        F::Rgba8Unorm
+        | F::Rgba8UnormSrgb
+        | F::Rgba8Snorm
+        | F::Bgra8Unorm
+        | F::Bgra8UnormSrgb
+        | F::R32Float
+        | F::Rg16Unorm
+        | F::Rg16Snorm
+        | F::Rg16Float => 4,
+        F::Rgba16Float | F::Rgba16Unorm | F::Rgba16Snorm | F::Rg32Float => 8,
+        F::Rgba32Float => 16,
+        F::Rgb32Float => 12,
+        F::Bgr8Unorm => 3,
+        _ => return None,
+    })
+}
+
+fn resize_image(
+    source_width: u32,
+    source_height: u32,
+    target_width: u32,
+    target_height: u32,
+    source_data: &[u8],
+    pixel_type: PixelType,
+    format: Format,
+    resizer: &mut Resizer,
+) -> Result<Vec<u8>> {
+    // Fuse the two box-filter axes for exact 2x unorm downsizes.
+    if u64::from(source_width) == u64::from(target_width) * 2
+        && u64::from(source_height) == u64::from(target_height) * 2
+    {
+        if let Some(channels) = exact_2x_box_channels(format) {
+            return resize_box_2x(
+                source_width,
+                source_height,
+                target_width,
+                target_height,
+                source_data,
+                channels,
+            );
+        }
+    }
+
+    let source = ImageRef::new(source_width, source_height, source_data, pixel_type)
+        .map_err(|_| TextureError::BadInput)?;
+    let mut target = Image::new(target_width, target_height, pixel_type);
+    let options = ResizeOptions::new()
+        .resize_alg(ResizeAlg::Convolution(FilterType::Box))
+        .use_alpha(false);
+    resizer
+        .resize(&source, &mut target, &options)
+        .map_err(|_| TextureError::BadInput)?;
+    Ok(target.into_vec())
+}
+
+fn exact_2x_box_channels(format: Format) -> Option<usize> {
+    match format {
+        Format::R8Unorm => Some(1),
+        Format::Rg8Unorm => Some(2),
+        Format::Rgba8Unorm | Format::Bgra8Unorm => Some(4),
+        _ => None,
+    }
+}
+
+fn resize_box_2x(
+    source_width: u32,
+    source_height: u32,
+    target_width: u32,
+    target_height: u32,
+    source_data: &[u8],
+    channels: usize,
+) -> Result<Vec<u8>> {
+    const ROWS_PER_TASK: usize = 8;
+
+    let source_stride = (source_width as usize)
+        .checked_mul(channels)
+        .ok_or(TextureError::BadInput)?;
+    let target_stride = (target_width as usize)
+        .checked_mul(channels)
+        .ok_or(TextureError::BadInput)?;
+    let source_len = source_stride
+        .checked_mul(source_height as usize)
+        .ok_or(TextureError::BadInput)?;
+    let target_len = target_stride
+        .checked_mul(target_height as usize)
+        .ok_or(TextureError::BadInput)?;
+    if source_data.len() != source_len {
+        return Err(TextureError::BadInput);
+    }
+
+    let mut target_data = vec![0; target_len];
+    target_data
+        .par_chunks_mut(target_stride.saturating_mul(ROWS_PER_TASK))
+        .enumerate()
+        .for_each(|(chunk_index, target_chunk)| {
+            let first_target_row = chunk_index * ROWS_PER_TASK;
+            for (row_offset, target_row) in target_chunk.chunks_exact_mut(target_stride).enumerate()
+            {
+                let source_row = (first_target_row + row_offset) * 2;
+                let top = source_row * source_stride;
+                let bottom = top + source_stride;
+                for x in 0..target_width as usize {
+                    let source_x = x * channels * 2;
+                    let target_x = x * channels;
+                    for channel in 0..channels {
+                        let sum = source_data[top + source_x + channel] as u16
+                            + source_data[top + source_x + channels + channel] as u16
+                            + source_data[bottom + source_x + channel] as u16
+                            + source_data[bottom + source_x + channels + channel] as u16;
+                        target_row[target_x + channel] = ((sum + 2) / 4) as u8;
+                    }
+                }
+            }
+        });
+    Ok(target_data)
+}
+
+fn encode_uncompressed(target: Format, rgba: &[u8]) -> Result<Vec<u8>> {
+    let pixels = rgba.chunks_exact(4);
+    let mut output = Vec::with_capacity(rgba.len());
+    match target {
+        Format::R8Unorm | Format::R8Snorm => {
+            output.extend(pixels.map(|pixel| pixel[0]));
+        }
+        Format::Rg8Unorm | Format::Rg8Snorm => {
+            for pixel in pixels {
+                output.extend_from_slice(&pixel[..2]);
+            }
+        }
+        Format::Rgba8Unorm | Format::Rgba8UnormSrgb | Format::Rgba8Snorm => {
+            output.extend_from_slice(rgba);
+        }
+        Format::Bgra8Unorm | Format::Bgra8UnormSrgb => {
+            for pixel in pixels {
+                output.extend_from_slice(&[pixel[2], pixel[1], pixel[0], pixel[3]]);
+            }
+        }
+        _ => return Err(TextureError::BadInput),
+    }
+    Ok(output)
+}
+
+fn alpha_mode_from_raw(value: u32) -> AlphaMode {
+    match value {
+        1 => AlphaMode::Straight,
+        2 => AlphaMode::PreMultiplied,
+        3 => AlphaMode::Opaque,
+        4 => AlphaMode::Custom,
+        _ => AlphaMode::Unknown,
+    }
+}
+
+fn legacy_dds_format(format: Format) -> Option<D3DFormat> {
+    use Format as F;
+    Some(match format {
+        F::Rgba8Unorm => D3DFormat::A8B8G8R8,
+        F::R8Unorm => D3DFormat::L8,
+        F::Bc1Unorm => D3DFormat::DXT1,
+        F::Bc2Unorm => D3DFormat::DXT3,
+        F::Bc3Unorm => D3DFormat::DXT5,
+        F::Bc4Unorm => D3DFormat::DXT1,
+        F::Bc5Unorm => D3DFormat::DXT5,
+        F::Bgra8Unorm => D3DFormat::A8R8G8B8,
+        _ => return None,
+    })
+}
+
+fn set_legacy_pixel_format(dds: &mut Dds, format: Format) {
+    use Format as F;
+    match format {
+        F::R8Unorm => {
+            dds.header.spf.flags = PixelFormatFlags::LUMINANCE;
+        }
+        F::Bc4Unorm | F::Bc5Unorm => {
+            let fourcc = match format {
+                F::Bc4Unorm => FourCC::BC4_UNORM,
+                F::Bc5Unorm => FourCC::ATI2,
+                _ => unreachable!(),
+            };
+            dds.header.spf = PixelFormat {
+                size: 32,
+                flags: PixelFormatFlags::FOURCC,
+                fourcc: Some(FourCC(fourcc)),
+                rgb_bit_count: None,
+                r_bit_mask: None,
+                g_bit_mask: None,
+                b_bit_mask: None,
+                a_bit_mask: None,
+            };
+        }
+        _ => {}
+    }
+}
+
+pub fn mse(lhs: &Texture, rhs: &Texture) -> Result<f32> {
+    if lhs.width != rhs.width
+        || lhs.height != rhs.height
+        || lhs.depth != rhs.depth
+        || lhs.layers != rhs.layers
+        || lhs.mip_levels != rhs.mip_levels
+    {
+        return Err(TextureError::BadInput);
+    }
+
+    let mut total_mse = 0.0f64;
+    let subresources = (lhs.layers * lhs.mip_levels) as f64;
+    for layer in 0..lhs.layers {
+        for mip in 0..lhs.mip_levels {
+            let left = lhs.mip_rgba8(layer, mip)?;
+            let right = rhs.mip_rgba8(layer, mip)?;
+            if left.len() != right.len() || left.is_empty() {
+                return Err(TextureError::BadInput);
+            }
+            let square_error = left
+                .iter()
+                .zip(right.iter())
+                .map(|(a, b)| {
+                    let delta = f64::from(*a) - f64::from(*b);
+                    delta * delta
+                })
+                .sum::<f64>();
+            total_mse += square_error / (left.len() as f64 * 255.0 * 255.0);
+        }
+    }
+    Ok((total_mse / subresources) as f32)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn new_compressed_bc1_and_bc3_use_legacy_fourccs() {
+        use image_dds::ddsfile::FourCC as DdsFourCC;
+
+        for (format, expected) in [
+            (Format::Bc1Unorm, DdsFourCC(DdsFourCC::DXT1)),
+            (Format::Bc3Unorm, DdsFourCC(DdsFourCC::DXT5)),
+        ] {
+            let mut texture = Texture::create(TextureInfo {
+                width: 8,
+                height: 8,
+                depth: 1,
+                array_size: 1,
+                mip_levels: 1,
+                format: format as i32,
+                ..TextureInfo::default()
+            })
+            .unwrap();
+            texture.convert(format).unwrap();
+            let dds = texture.to_dds().unwrap();
+            assert_eq!(dds.header.spf.fourcc, Some(expected));
+            assert!(dds.header10.is_none());
+        }
+    }
+
+    #[test]
+    fn legacy_compatible_formats_use_directxtex_style_headers() {
+        use image_dds::ddsfile::{FourCC as DdsFourCC, PixelFormatFlags};
+
+        for (format, expected_flags, expected_fourcc) in [
+            (Format::R8Unorm, PixelFormatFlags::LUMINANCE, None),
+            (
+                Format::Rgba8Unorm,
+                PixelFormatFlags::RGB | PixelFormatFlags::ALPHA_PIXELS,
+                None,
+            ),
+            (
+                Format::Bc1Unorm,
+                PixelFormatFlags::FOURCC,
+                Some(DdsFourCC::DXT1),
+            ),
+            (
+                Format::Bc2Unorm,
+                PixelFormatFlags::FOURCC,
+                Some(DdsFourCC::DXT3),
+            ),
+            (
+                Format::Bc3Unorm,
+                PixelFormatFlags::FOURCC,
+                Some(DdsFourCC::DXT5),
+            ),
+            (
+                Format::Bc4Unorm,
+                PixelFormatFlags::FOURCC,
+                Some(DdsFourCC::BC4_UNORM),
+            ),
+            (
+                Format::Bc5Unorm,
+                PixelFormatFlags::FOURCC,
+                Some(DdsFourCC::ATI2),
+            ),
+        ] {
+            let texture = Texture::create(TextureInfo {
+                width: 8,
+                height: 8,
+                depth: 1,
+                array_size: 1,
+                mip_levels: 1,
+                format: format as i32,
+                ..TextureInfo::default()
+            })
+            .unwrap();
+            let dds = texture.to_dds().unwrap();
+
+            assert!(dds.header10.is_none(), "{format:?} unexpectedly uses DX10");
+            assert_eq!(dds.header.spf.flags, expected_flags, "{format:?}");
+            assert_eq!(
+                dds.header.spf.fourcc.as_ref().map(|fourcc| fourcc.0),
+                expected_fourcc,
+                "{format:?}"
+            );
+            let bytes = texture.to_bytes().unwrap();
+            assert_eq!(bytes.len(), 128 + texture.data.len());
+            assert_eq!(
+                u32::from_le_bytes(bytes[8..12].try_into().unwrap()) & 0x20000,
+                0x20000
+            );
+            assert_eq!(u32::from_le_bytes(bytes[24..28].try_into().unwrap()), 1);
+            assert_eq!(u32::from_le_bytes(bytes[28..32].try_into().unwrap()), 1);
+        }
+
+        let r8 = Texture::create(TextureInfo {
+            width: 8,
+            height: 8,
+            depth: 1,
+            array_size: 1,
+            mip_levels: 1,
+            format: Format::R8Unorm as i32,
+            ..TextureInfo::default()
+        })
+        .unwrap()
+        .to_dds()
+        .unwrap();
+        assert_eq!(r8.header.spf.rgb_bit_count, Some(8));
+        assert_eq!(r8.header.spf.r_bit_mask, Some(0xff));
+    }
+
+    #[test]
+    fn dx10_metadata_preserves_alpha_mode_and_cube_arrays() {
+        use image_dds::ddsfile::{AlphaMode, MiscFlag};
+
+        let alpha_texture = Texture::create(TextureInfo {
+            width: 8,
+            height: 8,
+            depth: 1,
+            array_size: 1,
+            mip_levels: 1,
+            format: Format::Rgba8Unorm as i32,
+            alpha_mode: AlphaMode::Opaque as u32,
+            ..TextureInfo::default()
+        })
+        .unwrap();
+        let alpha_dds = alpha_texture.to_dds().unwrap();
+        assert_eq!(
+            alpha_dds.header10.as_ref().unwrap().alpha_mode,
+            AlphaMode::Opaque
+        );
+
+        let cube_array = Texture::create(TextureInfo {
+            width: 4,
+            height: 4,
+            depth: 1,
+            array_size: 2,
+            mip_levels: 1,
+            format: Format::Bc7Unorm as i32,
+            is_cubemap: 1,
+            ..TextureInfo::default()
+        })
+        .unwrap();
+        let cube_dds = cube_array.to_dds().unwrap();
+        let header10 = cube_dds.header10.as_ref().unwrap();
+        assert_eq!(header10.array_size, 2);
+        assert!(header10.misc_flag.contains(MiscFlag::TEXTURECUBE));
+        assert_eq!(Texture::from_dds(&cube_dds).unwrap().layers, 12);
+    }
+
+    #[test]
+    fn bc7_conversion_preserves_single_channel_brightness() {
+        let mut texture = Texture::create(TextureInfo {
+            width: 16,
+            height: 16,
+            depth: 1,
+            array_size: 1,
+            mip_levels: 1,
+            format: Format::R8Unorm as i32,
+            ..TextureInfo::default()
+        })
+        .unwrap();
+        texture.data.fill(128);
+        texture.convert(Format::Bc7Unorm).unwrap();
+        let decoded = texture.mip_rgba8(0, 0).unwrap();
+        assert!(decoded.chunks_exact(4).map(|pixel| pixel[0]).min().unwrap() >= 64);
+    }
+
+    #[test]
+    fn generated_mips_use_complete_chain_and_retain_layers() {
+        let mut texture = Texture::create(TextureInfo {
+            width: 8,
+            height: 4,
+            depth: 1,
+            array_size: 2,
+            mip_levels: 1,
+            format: Format::R8Unorm as i32,
+            ..TextureInfo::default()
+        })
+        .unwrap();
+        texture.generate_mipmaps().unwrap();
+        assert_eq!(texture.mip_levels, 4);
+        assert_eq!(texture.layers, 2);
+        assert_eq!(texture.data.len(), 2 * (32 + 8 + 2 + 1));
+    }
+}
