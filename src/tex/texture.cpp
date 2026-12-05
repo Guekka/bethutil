@@ -12,8 +12,8 @@
 #include <utility>
 
 namespace btu::tex {
-namespace {
-[[nodiscard]] auto error_from_rust(const std::int32_t status) noexcept -> Error
+namespace detail {
+auto rust_error(const std::int32_t status) noexcept -> Error
 {
     switch (status)
     {
@@ -25,12 +25,14 @@ namespace {
         default: return Error(TextureErr::Unknown);
     }
 }
+} // namespace detail
 
+namespace {
 [[nodiscard]] auto check_rust_status(const std::int32_t status) noexcept -> ResultError
 {
     if (status == 0)
         return {};
-    return tl::make_unexpected(error_from_rust(status));
+    return tl::make_unexpected(detail::rust_error(status));
 }
 
 struct RustBufferOwner
@@ -92,7 +94,7 @@ auto Texture::create(const TextureInfo info) noexcept -> tl::expected<Texture, E
                                        },
                                        &texture.tex_);
     if (status != 0)
-        return tl::make_unexpected(error_from_rust(status));
+        return tl::make_unexpected(detail::rust_error(status));
     return texture;
 }
 
@@ -137,7 +139,7 @@ auto Texture::get_data() const noexcept -> tl::expected<std::vector<std::byte>, 
 
     auto buffer = RustBufferOwner{};
     if (const auto status = btu_tex_copy_data(tex_, &buffer.value); status != 0)
-        return tl::make_unexpected(error_from_rust(status));
+        return tl::make_unexpected(detail::rust_error(status));
 
     try
     {
@@ -166,7 +168,7 @@ auto Texture::mip_rgba8(const std::uint32_t layer, const std::uint32_t mip) cons
 
     auto buffer = RustBufferOwner{};
     if (const auto status = btu_tex_mip_rgba8(tex_, layer, mip, &buffer.value); status != 0)
-        return tl::make_unexpected(error_from_rust(status));
+        return tl::make_unexpected(detail::rust_error(status));
 
     try
     {
@@ -185,7 +187,7 @@ auto Texture::mse(const Texture &other) const noexcept -> tl::expected<float, Er
 
     auto result = 0.0F;
     if (const auto status = btu_tex_mse(tex_, other.tex_, &result); status != 0)
-        return tl::make_unexpected(error_from_rust(status));
+        return tl::make_unexpected(detail::rust_error(status));
     return result;
 }
 
@@ -257,7 +259,7 @@ auto load(Path relative_path, const std::span<std::byte> data) noexcept -> tl::e
     const auto *bytes = reinterpret_cast<const std::uint8_t *>(data.data());
     const auto status = btu_tex_load(bytes, data.size(), &texture.tex_);
     if (status != 0)
-        return tl::make_unexpected(error_from_rust(status));
+        return tl::make_unexpected(detail::rust_error(status));
 
     texture.set_load_path(std::move(relative_path));
     return texture;
@@ -278,7 +280,7 @@ auto save(const Texture &tex) noexcept -> tl::expected<std::vector<std::byte>, E
 
     auto buffer = RustBufferOwner{};
     if (const auto status = btu_tex_save(tex.tex_, &buffer.value); status != 0)
-        return tl::make_unexpected(error_from_rust(status));
+        return tl::make_unexpected(detail::rust_error(status));
 
     try
     {
