@@ -495,15 +495,30 @@ impl Texture {
     }
 
     pub fn decompress(&mut self) -> Result<()> {
+        let mip_levels = self.mip_levels;
+        self.decompress_top_mips(mip_levels)
+    }
+
+    fn decompress_top_mips(&mut self, mip_levels: u32) -> Result<()> {
         if !format_is_compressed(self.raw_format) {
             return Err(TextureError::BadInput);
         }
+        if mip_levels == 0 || mip_levels > self.mip_levels {
+            return Err(TextureError::BadInput);
+        }
         if self.format.is_bc6() {
-            self.data = f32_to_le_bytes(self.rgba32f_surface()?.data);
+            self.data = f32_to_le_bytes(
+                self.as_surface()?
+                    .decode_layers_mipmaps_rgbaf32(0..self.layers, 0..mip_levels)?
+                    .data,
+            );
             self.set_format(Format::R32G32B32A32Float);
+            self.mip_levels = mip_levels;
             return Ok(());
         }
-        let surface = self.rgba8_surface()?;
+        let surface = self
+            .as_surface()?
+            .decode_layers_mipmaps_rgba8(0..self.layers, 0..mip_levels)?;
         match self.format {
             Format::Bc4Unorm => {
                 self.data = surface.data.chunks_exact(4).map(|p| p[0]).collect();
@@ -522,6 +537,7 @@ impl Texture {
                 self.set_format(Format::Rgba8Unorm);
             }
         }
+        self.mip_levels = mip_levels;
         Ok(())
     }
 
@@ -571,7 +587,7 @@ impl Texture {
             return Err(TextureError::BadInput);
         }
         if format_is_compressed(self.raw_format) {
-            self.decompress()?;
+            self.decompress_top_mips(1)?;
         }
         if self.pixel_type().is_none() {
             let rgba = self.rgba8_surface()?;
@@ -610,7 +626,7 @@ impl Texture {
             return Err(TextureError::BadInput);
         }
         if format_is_compressed(self.raw_format) {
-            self.decompress()?;
+            self.decompress_top_mips(1)?;
         }
         if self.pixel_type().is_none() {
             let rgba = self.rgba8_surface()?;

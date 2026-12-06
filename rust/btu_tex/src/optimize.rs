@@ -98,9 +98,16 @@ pub fn compute_texture_steps(
         }
     }
 
-    if settings.game == 4 && transparent_alpha_required(texture, path, settings) {
-        result.add_transparent_alpha = true;
-    }
+    let landscape_texture = settings.game == 4 && is_landscape_texture(path, settings);
+    let needs_alpha_for_format = output_format_depends_on_alpha(texture.raw_format, dim, settings)
+        || (!landscape_texture
+            && role_format_depends_on_alpha(texture_type, texture.raw_format, dim, settings));
+    let opaque_alpha = if landscape_texture || needs_alpha_for_format {
+        texture.alpha_all_opaque().unwrap_or(false)
+    } else {
+        true
+    };
+    result.add_transparent_alpha = landscape_texture && opaque_alpha;
 
     let optimal_mips = optimal_mip_count(dim) == info.mip_levels as usize;
     result.mipmaps =
@@ -108,7 +115,7 @@ pub fn compute_texture_steps(
 
     result.best_format = best_output_format(
         texture.raw_format,
-        texture.alpha_all_opaque().unwrap_or(false),
+        opaque_alpha,
         dim,
         settings,
         texture_type,
@@ -132,9 +139,6 @@ pub fn optimize_texture(
     let must_decompress = format_is_compressed(texture.raw_format);
     let should_convert = steps.convert || must_decompress || !format_has_alpha(steps.best_format);
 
-    if must_decompress {
-        texture.decompress()?;
-    }
     if let Some(resize) = steps.resize {
         if resize.w > u32::MAX as usize || resize.h > u32::MAX as usize {
             return Err(TextureError::BadInput);
@@ -167,15 +171,39 @@ fn conversion_required(texture: &Texture, path: &[u8], settings: &Settings) -> b
     forbidden || bad_cubemap || is_tga(path)
 }
 
-fn transparent_alpha_required(texture: &Texture, path: &[u8], settings: &Settings) -> bool {
-    if !settings
+fn is_landscape_texture(path: &[u8], settings: &Settings) -> bool {
+    settings
         .landscape_textures
         .iter()
         .any(|candidate| canonize_path(candidate) == canonize_path(path))
-    {
-        return false;
+}
+
+fn output_format_depends_on_alpha(
+    current_format: i32,
+    dim: Dimension,
+    settings: &Settings,
+) -> bool {
+    let compressed =
+        format_is_compressed(current_format) || (settings.compress && can_be_compressed(dim));
+    if compressed {
+        settings.output_format.compressed != settings.output_format.compressed_without_alpha
+    } else {
+        settings.output_format.uncompressed != settings.output_format.uncompressed_without_alpha
     }
-    texture.alpha_all_opaque().unwrap_or(false)
+}
+
+fn role_format_depends_on_alpha(
+    texture_type: Option<TextureType>,
+    current_format: i32,
+    dim: Dimension,
+    settings: &Settings,
+) -> bool {
+    matches!(texture_type, Some(TextureType::Normal))
+        && matches!(settings.game, 4..=6)
+        && (format_is_compressed(current_format) || (settings.compress && can_be_compressed(dim)))
+        && dim.w >= 4
+        && dim.h >= 4
+        && can_encode_bc5_normal(current_format)
 }
 
 fn best_output_format(
