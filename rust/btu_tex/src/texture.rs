@@ -509,11 +509,21 @@ impl Texture {
     }
 
     pub fn decompress(&mut self) -> Result<()> {
+        let mip_levels = self.mip_levels;
+        self.decompress_top_mips(mip_levels)
+    }
+
+    fn decompress_top_mips(&mut self, mip_levels: u32) -> Result<()> {
         let raw_format = dxgi_format_from_raw(self.raw_format).unwrap_or(Format::Unknown);
         if !format_is_compressed(raw_format) {
             return Err(TextureError::BadInput);
         }
-        let surface = self.rgba8_surface()?;
+        if mip_levels == 0 || mip_levels > self.mip_levels {
+            return Err(TextureError::BadInput);
+        }
+        let surface = self
+            .as_surface()?
+            .decode_layers_mipmaps_rgba8(0..self.layers, 0..mip_levels)?;
         match self.format {
             Format::BC4_UNorm => {
                 self.data = surface.data.chunks_exact(4).map(|p| p[0]).collect();
@@ -532,6 +542,7 @@ impl Texture {
                 self.set_format(Format::R8G8B8A8_UNorm);
             }
         }
+        self.mip_levels = mip_levels;
         Ok(())
     }
 
@@ -583,7 +594,7 @@ impl Texture {
             return Err(TextureError::BadInput);
         }
         if format_is_compressed(dxgi_format_from_raw(self.raw_format).unwrap_or(Format::Unknown)) {
-            self.decompress()?;
+            self.decompress_top_mips(1)?;
         }
         if self.pixel_type().is_none() {
             let rgba = self.rgba8_surface()?;
@@ -622,7 +633,7 @@ impl Texture {
             return Err(TextureError::BadInput);
         }
         if format_is_compressed(dxgi_format_from_raw(self.raw_format).unwrap_or(Format::Unknown)) {
-            self.decompress()?;
+            self.decompress_top_mips(1)?;
         }
         if self.pixel_type().is_none() {
             let rgba = self.rgba8_surface()?;
