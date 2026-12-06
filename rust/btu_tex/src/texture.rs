@@ -948,6 +948,7 @@ fn resize_box_2x_into(
     channels: usize,
 ) -> Result<()> {
     const ROWS_PER_TASK: usize = 8;
+    const PARALLEL_MIN_TARGET_BYTES: usize = 64 * 1024;
 
     let source_stride = (source_width as usize)
         .checked_mul(channels)
@@ -965,29 +966,38 @@ fn resize_box_2x_into(
         return Err(TextureError::BadInput);
     }
 
-    target_data
-        .par_chunks_mut(target_stride.saturating_mul(ROWS_PER_TASK))
-        .enumerate()
-        .for_each(|(chunk_index, target_chunk)| {
-            let first_target_row = chunk_index * ROWS_PER_TASK;
-            for (row_offset, target_row) in target_chunk.chunks_exact_mut(target_stride).enumerate()
-            {
-                let source_row = (first_target_row + row_offset) * 2;
-                let top = source_row * source_stride;
-                let bottom = top + source_stride;
-                for x in 0..target_width as usize {
-                    let source_x = x * channels * 2;
-                    let target_x = x * channels;
-                    for channel in 0..channels {
-                        let sum = source_data[top + source_x + channel] as u16
-                            + source_data[top + source_x + channels + channel] as u16
-                            + source_data[bottom + source_x + channel] as u16
-                            + source_data[bottom + source_x + channels + channel] as u16;
-                        target_row[target_x + channel] = ((sum + 2) / 4) as u8;
-                    }
+    let chunk_size = target_stride.saturating_mul(ROWS_PER_TASK);
+    let process_chunk = |(chunk_index, target_chunk): (usize, &mut [u8])| {
+        let first_target_row = chunk_index * ROWS_PER_TASK;
+        for (row_offset, target_row) in target_chunk.chunks_exact_mut(target_stride).enumerate() {
+            let source_row = (first_target_row + row_offset) * 2;
+            let top = source_row * source_stride;
+            let bottom = top + source_stride;
+            for x in 0..target_width as usize {
+                let source_x = x * channels * 2;
+                let target_x = x * channels;
+                for channel in 0..channels {
+                    let sum = source_data[top + source_x + channel] as u16
+                        + source_data[top + source_x + channels + channel] as u16
+                        + source_data[bottom + source_x + channel] as u16
+                        + source_data[bottom + source_x + channels + channel] as u16;
+                    target_row[target_x + channel] = ((sum + 2) / 4) as u8;
                 }
             }
-        });
+        }
+    };
+
+    if target_len < PARALLEL_MIN_TARGET_BYTES {
+        target_data
+            .chunks_mut(chunk_size)
+            .enumerate()
+            .for_each(&process_chunk);
+    } else {
+        target_data
+            .par_chunks_mut(chunk_size)
+            .enumerate()
+            .for_each(&process_chunk);
+    }
     Ok(())
 }
 
