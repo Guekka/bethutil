@@ -17,17 +17,11 @@ pub(crate) fn encode_texture(source: &Texture, target: Format) -> Result<Option<
         Format::Bc3Unorm | Format::Bc3UnormSrgb => {
             encode_rgba8_texture(source, BlockFormat::Bc3, Effort::Quality, false)?
         }
-        Format::Bc4Unorm if source.format == Format::R8Unorm => {
-            encode_channel_texture(source, BlockFormat::Bc4, 1)?
-        }
         Format::Bc4Unorm => encode_rgba8_texture(source, BlockFormat::Bc4, Effort::Quality, false)?,
         Format::Bc4Snorm => {
             let mut data = encode_rgba8_texture(source, BlockFormat::Bc4, Effort::Quality, false)?;
             convert_bc45_endpoints_to_snorm(&mut data, 8);
             data
-        }
-        Format::Bc5Unorm if source.format == Format::Rg8Unorm => {
-            encode_channel_texture(source, BlockFormat::Bc5, 2)?
         }
         Format::Bc5Unorm => encode_rgba8_texture(source, BlockFormat::Bc5, Effort::Quality, false)?,
         Format::Bc5Snorm => {
@@ -82,85 +76,6 @@ fn encode_rgba8_texture(
                 )?);
             }
         }
-    }
-    Ok(output)
-}
-
-fn encode_channel_texture(
-    source: &Texture,
-    format: BlockFormat,
-    channels: usize,
-) -> Result<Vec<u8>> {
-    let mut output_len = 0usize;
-    for _layer in 0..source.layers {
-        for mip in 0..source.mip_levels {
-            let plane_len = texture_compressor::encoded_len(
-                format,
-                mip_dimension(source.width, mip),
-                mip_dimension(source.height, mip),
-            )
-            .map_err(|_| TextureError::BadInput)?;
-            output_len = output_len
-                .checked_add(
-                    plane_len
-                        .checked_mul(mip_dimension(source.depth, mip) as usize)
-                        .ok_or(TextureError::BadInput)?,
-                )
-                .ok_or(TextureError::BadInput)?;
-        }
-    }
-
-    let mut output = Vec::new();
-    output
-        .try_reserve_exact(output_len)
-        .map_err(|_| TextureError::MemoryAllocation)?;
-    output.resize(output_len, 0);
-
-    let settings = Settings::new(format, Effort::Quality);
-    let mut output_offset = 0usize;
-    for layer in 0..source.layers {
-        for mip in 0..source.mip_levels {
-            let width = mip_dimension(source.width, mip);
-            let height = mip_dimension(source.height, mip);
-            let depth = mip_dimension(source.depth, mip);
-            let source_plane_len = plane_len(width, height, channels)?;
-            let encoded_plane_len = texture_compressor::encoded_len(format, width, height)
-                .map_err(|_| TextureError::BadInput)?;
-            let source_mip = source.mip_data(layer, mip)?;
-
-            for z in 0..depth as usize {
-                let source_start = z
-                    .checked_mul(source_plane_len)
-                    .ok_or(TextureError::BadInput)?;
-                let source_end = source_start
-                    .checked_add(source_plane_len)
-                    .ok_or(TextureError::BadInput)?;
-                let pixels = source_mip
-                    .get(source_start..source_end)
-                    .ok_or(TextureError::BadInput)?;
-                let stride = (width as usize)
-                    .checked_mul(channels)
-                    .ok_or(TextureError::BadInput)?;
-                let image = match channels {
-                    1 => ImageView::r8(pixels, width, height, stride),
-                    2 => ImageView::rg8(pixels, width, height, stride),
-                    _ => return Err(TextureError::BadInput),
-                }
-                .map_err(|_| TextureError::BadInput)?;
-                let output_end = output_offset
-                    .checked_add(encoded_plane_len)
-                    .ok_or(TextureError::BadInput)?;
-                let encoded = output
-                    .get_mut(output_offset..output_end)
-                    .ok_or(TextureError::BadInput)?;
-                texture_compressor::encode_into_parallel(image, &settings, encoded)
-                    .map_err(|_| TextureError::BadInput)?;
-                output_offset = output_end;
-            }
-        }
-    }
-    if output_offset != output.len() {
-        return Err(TextureError::BadInput);
     }
     Ok(output)
 }
@@ -379,39 +294,6 @@ mod tests {
             .sum::<i32>();
 
         assert!(alpha_error < (16 * 16 * 255 * 255) / 8);
-    }
-
-    #[test]
-    fn bc4_and_bc5_native_channel_views_match_rgba_encoding() {
-        for (source_format, target_format, block_format) in [
-            (Format::R8Unorm, Format::Bc4Unorm, BlockFormat::Bc4),
-            (Format::Rg8Unorm, Format::Bc5Unorm, BlockFormat::Bc5),
-        ] {
-            let mut source = Texture::create(crate::TextureInfo {
-                width: 16,
-                height: 16,
-                depth: 1,
-                array_size: 1,
-                mip_levels: 1,
-                format: source_format as i32,
-                ..crate::TextureInfo::default()
-            })
-            .unwrap();
-            for (index, value) in source.data.iter_mut().enumerate() {
-                *value = (index * 17 + 3) as u8;
-            }
-
-            let rgba = source.mip_rgba8(0, 0).unwrap();
-            let rgba_view = ImageView::rgba8(&rgba, 16, 16, 16 * 4).unwrap();
-            let expected = texture_compressor::encode_parallel(
-                rgba_view,
-                &Settings::new(block_format, Effort::Quality),
-            )
-            .unwrap();
-            let actual = encode_texture(&source, target_format).unwrap().unwrap();
-
-            assert_eq!(actual, expected);
-        }
     }
 
     #[test]
