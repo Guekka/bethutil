@@ -520,33 +520,14 @@ impl Texture {
     }
 
     pub fn alpha_all_opaque(&self) -> Result<bool> {
-        self.alpha_all_opaque_mips(self.mip_levels)
-    }
-
-    pub(crate) fn alpha_all_opaque_top_mip(&self) -> Result<bool> {
-        self.alpha_all_opaque_mips(1)
-    }
-
-    fn alpha_all_opaque_mips(&self, mip_levels: u32) -> Result<bool> {
-        if mip_levels == 0 || mip_levels > self.mip_levels {
-            return Err(TextureError::BadInput);
-        }
         if !format_has_alpha(self.raw_format) || self.alpha_mode == AlphaMode::Opaque as u32 {
             return Ok(true);
         }
         if self.raw_format == 65 {
-            for layer in 0..self.layers {
-                for mip in 0..mip_levels {
-                    if !self.mip_data(layer, mip)?.iter().all(|alpha| *alpha == 255) {
-                        return Ok(false);
-                    }
-                }
-            }
-            return Ok(true);
+            return Ok(self.data.iter().all(|alpha| *alpha == 255));
         }
         Ok(self
-            .as_surface()?
-            .decode_layers_mipmaps_rgba8(0..self.layers, 0..mip_levels)?
+            .rgba8_surface()?
             .data
             .chunks_exact(4)
             .all(|pixel| pixel[3] == 255))
@@ -564,21 +545,6 @@ impl Texture {
         if mip_levels == 0 || mip_levels > self.mip_levels {
             return Err(TextureError::BadInput);
         }
-        // Avoid expanding 2D BC4/BC5 blocks to RGBA when only their data channels are needed.
-        if self.depth == 1 {
-            let target = match self.format {
-                Format::Bc4Unorm => Some((Format::R8Unorm, 1)),
-                Format::Bc5Unorm => Some((Format::Rg8Unorm, 2)),
-                _ => None,
-            };
-            if let Some((target_format, channels)) = target {
-                let data = decode_bc45_mips(self, mip_levels, channels)?;
-                self.data = data;
-                self.set_format(target_format);
-                self.mip_levels = mip_levels;
-                return Ok(());
-            }
-        }
         if self.format.is_bc6() {
             self.data = f32_to_le_bytes(
                 self.as_surface()?
@@ -589,10 +555,6 @@ impl Texture {
             self.mip_levels = mip_levels;
             return Ok(());
         }
-        self.decompress_rgba8_mips(mip_levels)
-    }
-
-    fn decompress_rgba8_mips(&mut self, mip_levels: u32) -> Result<()> {
         let surface = self
             .as_surface()?
             .decode_layers_mipmaps_rgba8(0..self.layers, 0..mip_levels)?;
@@ -660,15 +622,6 @@ impl Texture {
     }
 
     pub fn resize(&mut self, width: u32, height: u32) -> Result<()> {
-        self.resize_with_alpha(width, height, false)
-    }
-
-    pub(crate) fn resize_with_alpha(
-        &mut self,
-        width: u32,
-        height: u32,
-        filter_alpha: bool,
-    ) -> Result<()> {
         if width == 0 || height == 0 || self.depth != 1 {
             return Err(TextureError::BadInput);
         }
@@ -705,7 +658,6 @@ impl Texture {
                 target,
                 pixel_type,
                 self.format,
-                filter_alpha,
                 &mut resizer,
             )?;
         }
@@ -720,10 +672,6 @@ impl Texture {
     }
 
     pub fn generate_mipmaps(&mut self) -> Result<()> {
-        self.generate_mipmaps_with_alpha(false)
-    }
-
-    pub(crate) fn generate_mipmaps_with_alpha(&mut self, filter_alpha: bool) -> Result<()> {
         if self.depth != 1 {
             return Err(TextureError::BadInput);
         }
@@ -798,7 +746,6 @@ impl Texture {
                     target,
                     pixel_type,
                     self.format,
-                    filter_alpha,
                     &mut resizer,
                 )?;
 
@@ -832,118 +779,6 @@ impl Texture {
             _ => None,
         }
     }
-}
-
-fn decode_bc45_mips(source: &Texture, mip_levels: u32, channels: usize) -> Result<Vec<u8>> {
-    let target_format = match channels {
-        1 => Format::R8Unorm,
-        2 => Format::Rg8Unorm,
-        _ => return Err(TextureError::BadInput),
-    };
-    let target_image_format = target_format.image_format().ok_or(TextureError::BadInput)?;
-
-    let mut output_len = 0usize;
-    for _layer in 0..source.layers {
-        for mip in 0..mip_levels {
-            let mip_len = image_data_size(
-                target_image_format,
-                mip_dimension(source.width, mip),
-                mip_dimension(source.height, mip),
-                1,
-            )
-            .ok_or(TextureError::BadInput)?;
-            output_len = output_len
-                .checked_add(mip_len)
-                .ok_or(TextureError::BadInput)?;
-        }
-    }
-
-    let mut output = Vec::new();
-    output
-        .try_reserve_exact(output_len)
-        .map_err(|_| TextureError::MemoryAllocation)?;
-    output.resize(output_len, 0);
-
-    let mut output_offset = 0usize;
-    for layer in 0..source.layers {
-        for mip in 0..mip_levels {
-            let width = mip_dimension(source.width, mip);
-            let height = mip_dimension(source.height, mip);
-            let target_plane_len = image_data_size(target_image_format, width, height, 1)
-                .ok_or(TextureError::BadInput)?;
-            let encoded_mip = source.mip_data(layer, mip)?;
-            let output_end = output_offset
-                .checked_add(target_plane_len)
-                .ok_or(TextureError::BadInput)?;
-            let decoded_plane = output
-                .get_mut(output_offset..output_end)
-                .ok_or(TextureError::BadInput)?;
-            decode_bc45_plane(&encoded_mip, width, height, channels, decoded_plane)?;
-            output_offset = output_end;
-        }
-    }
-
-    if output_offset != output.len() {
-        return Err(TextureError::BadInput);
-    }
-    Ok(output)
-}
-
-fn decode_bc45_plane(
-    encoded: &[u8],
-    width: u32,
-    height: u32,
-    channels: usize,
-    output: &mut [u8],
-) -> Result<()> {
-    let block_size = match channels {
-        1 => 8,
-        2 => 16,
-        _ => return Err(TextureError::BadInput),
-    };
-    let width = width as usize;
-    let height = height as usize;
-    if width == 0 || height == 0 {
-        return Err(TextureError::BadInput);
-    }
-
-    let blocks_wide = width.div_ceil(4);
-    let blocks_high = height.div_ceil(4);
-    let encoded_len = blocks_wide
-        .checked_mul(blocks_high)
-        .and_then(|blocks| blocks.checked_mul(block_size))
-        .ok_or(TextureError::BadInput)?;
-    let output_len = width
-        .checked_mul(height)
-        .and_then(|pixels| pixels.checked_mul(channels))
-        .ok_or(TextureError::BadInput)?;
-    if encoded.len() != encoded_len || output.len() != output_len {
-        return Err(TextureError::BadInput);
-    }
-
-    let mut decoded_block = [0u8; 64];
-    for (block_index, block) in encoded.chunks_exact(block_size).enumerate() {
-        let block_x = block_index % blocks_wide;
-        let block_y = block_index / blocks_wide;
-        match channels {
-            1 => bcdec_rs::bc4(block, &mut decoded_block[..16], 4, false),
-            2 => bcdec_rs::bc5(block, &mut decoded_block[..32], 8, false),
-            _ => return Err(TextureError::BadInput),
-        }
-
-        let first_x = block_x * 4;
-        let first_y = block_y * 4;
-        let row_len = (width - first_x).min(4) * channels;
-        for row in 0..(height - first_y).min(4) {
-            let target_start = ((first_y + row) * width + first_x) * channels;
-            let target_end = target_start + row_len;
-            let source_start = row * 4 * channels;
-            let source_end = source_start + row_len;
-            output[target_start..target_end]
-                .copy_from_slice(&decoded_block[source_start..source_end]);
-        }
-    }
-    Ok(())
 }
 
 pub fn mip_dimension(value: u32, level: u32) -> u32 {
@@ -1075,7 +910,6 @@ fn resize_image_into(
     target_data: &mut [u8],
     pixel_type: PixelType,
     format: Format,
-    filter_alpha: bool,
     resizer: &mut Resizer,
 ) -> Result<()> {
     // Fuse the two box-filter axes for exact 2x unorm downsizes.
@@ -1091,7 +925,6 @@ fn resize_image_into(
                 source_data,
                 target_data,
                 channels,
-                filter_alpha,
             );
         }
     }
@@ -1102,7 +935,7 @@ fn resize_image_into(
         .map_err(|_| TextureError::BadInput)?;
     let options = ResizeOptions::new()
         .resize_alg(ResizeAlg::Convolution(FilterType::Box))
-        .use_alpha(filter_alpha);
+        .use_alpha(false);
     resizer
         .resize(&source, &mut target, &options)
         .map_err(|_| TextureError::BadInput)?;
@@ -1126,7 +959,6 @@ fn resize_box_2x_into(
     source_data: &[u8],
     target_data: &mut [u8],
     channels: usize,
-    filter_alpha: bool,
 ) -> Result<()> {
     const ROWS_PER_TASK: usize = 8;
     const PARALLEL_MIN_TARGET_BYTES: usize = 64 * 1024;
@@ -1157,41 +989,6 @@ fn resize_box_2x_into(
             for x in 0..target_width as usize {
                 let source_x = x * channels * 2;
                 let target_x = x * channels;
-                if filter_alpha && channels == 4 {
-                    let top_left = top + source_x;
-                    let top_right = top_left + channels;
-                    let bottom_left = bottom + source_x;
-                    let bottom_right = bottom_left + channels;
-                    let alphas = [
-                        source_data[top_left + 3] as u32,
-                        source_data[top_right + 3] as u32,
-                        source_data[bottom_left + 3] as u32,
-                        source_data[bottom_right + 3] as u32,
-                    ];
-                    let alpha_sum = alphas.iter().sum::<u32>();
-                    if alpha_sum == 0 {
-                        target_row[target_x..target_x + 3].fill(0);
-                    } else if alpha_sum == 4 * 255 {
-                        for channel in 0..3 {
-                            let sum = source_data[top_left + channel] as u16
-                                + source_data[top_right + channel] as u16
-                                + source_data[bottom_left + channel] as u16
-                                + source_data[bottom_right + channel] as u16;
-                            target_row[target_x + channel] = ((sum + 2) / 4) as u8;
-                        }
-                    } else {
-                        for channel in 0..3 {
-                            let weighted_sum = source_data[top_left + channel] as u32 * alphas[0]
-                                + source_data[top_right + channel] as u32 * alphas[1]
-                                + source_data[bottom_left + channel] as u32 * alphas[2]
-                                + source_data[bottom_right + channel] as u32 * alphas[3];
-                            target_row[target_x + channel] =
-                                ((weighted_sum + alpha_sum / 2) / alpha_sum) as u8;
-                        }
-                    }
-                    target_row[target_x + 3] = ((alpha_sum + 2) / 4) as u8;
-                    continue;
-                }
                 for channel in 0..channels {
                     let sum = source_data[top + source_x + channel] as u16
                         + source_data[top + source_x + channels + channel] as u16
@@ -1418,46 +1215,6 @@ mod tests {
         texture.convert(Format::Bc6hUf16).unwrap();
         texture.decompress().unwrap();
         assert!(rgba32f_red_max(&texture) > 1.0);
-    }
-
-    #[test]
-    fn bc4_and_bc5_direct_decompression_matches_rgba_decoding() {
-        for (source_format, target_format, channels) in [
-            (Format::R8Unorm, Format::Bc4Unorm, 1),
-            (Format::Rg8Unorm, Format::Bc5Unorm, 2),
-        ] {
-            let mut texture = Texture::create(TextureInfo {
-                width: 9,
-                height: 5,
-                depth: 1,
-                array_size: 2,
-                mip_levels: 3,
-                format: source_format as i32,
-                ..TextureInfo::default()
-            })
-            .unwrap();
-            for (index, value) in texture.data.iter_mut().enumerate() {
-                *value = index.wrapping_mul(37).wrapping_add(index / 5) as u8;
-            }
-            texture.convert(target_format).unwrap();
-
-            let rgba = texture
-                .as_surface()
-                .unwrap()
-                .decode_layers_mipmaps_rgba8(0..texture.layers, 0..texture.mip_levels)
-                .unwrap()
-                .data;
-            let expected = rgba
-                .chunks_exact(4)
-                .flat_map(|pixel| pixel[..channels].iter().copied())
-                .collect::<Vec<_>>();
-
-            texture.decompress().unwrap();
-
-            assert_eq!(texture.format, source_format);
-            assert_eq!(texture.mip_levels, 3);
-            assert_eq!(texture.data, expected);
-        }
     }
 
     fn rgba32f_red_max(texture: &Texture) -> f32 {
@@ -1789,70 +1546,5 @@ mod tests {
         assert!(texture.data[16..]
             .chunks_exact(4)
             .all(|pixel| pixel == [0, 0, 255, 255]));
-    }
-
-    #[test]
-    fn alpha_aware_box_filter_removes_hidden_color_bleed() {
-        let mut straight = Texture::create(TextureInfo {
-            width: 2,
-            height: 2,
-            depth: 1,
-            array_size: 1,
-            mip_levels: 1,
-            format: Format::Rgba8Unorm as i32,
-            ..TextureInfo::default()
-        })
-        .unwrap();
-        straight.data.copy_from_slice(&[
-            255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 0, 255, 0, 255,
-        ]);
-
-        let mut unweighted = Texture::create(TextureInfo {
-            width: 2,
-            height: 2,
-            depth: 1,
-            array_size: 1,
-            mip_levels: 1,
-            format: Format::Rgba8Unorm as i32,
-            ..TextureInfo::default()
-        })
-        .unwrap();
-        unweighted.data.copy_from_slice(&straight.data);
-        unweighted.resize(1, 1).unwrap();
-        straight.resize_with_alpha(1, 1, true).unwrap();
-
-        assert_eq!(unweighted.data, [191, 64, 191, 64]);
-        assert_eq!(straight.data, [0, 255, 0, 64]);
-    }
-
-    #[test]
-    fn alpha_aware_resizer_handles_non_two_to_one_dimensions() {
-        let pixels = [
-            255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 0, 255, 0, 255, 255, 0,
-            255, 0,
-        ];
-        let make_texture = || {
-            let mut texture = Texture::create(TextureInfo {
-                width: 3,
-                height: 2,
-                depth: 1,
-                array_size: 1,
-                mip_levels: 1,
-                format: Format::Rgba8Unorm as i32,
-                ..TextureInfo::default()
-            })
-            .unwrap();
-            texture.data.copy_from_slice(&pixels);
-            texture
-        };
-
-        let mut straight = make_texture();
-        let mut unweighted = make_texture();
-        straight.resize_with_alpha(1, 1, true).unwrap();
-        unweighted.resize(1, 1).unwrap();
-
-        assert_eq!(&straight.data[..3], &[0, 255, 0]);
-        assert!(straight.data[3] > 0);
-        assert_ne!(&unweighted.data[..3], &straight.data[..3]);
     }
 }

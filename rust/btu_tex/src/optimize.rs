@@ -1,5 +1,3 @@
-use image_dds::ddsfile::AlphaMode;
-
 use crate::{
     dimension::{
         compute_resize_dimension, compute_resize_dimension_ratio, is_pow2, optimal_mip_count,
@@ -35,8 +33,6 @@ pub struct Settings {
 pub struct OptimizationSteps {
     pub resize: Option<Dimension>,
     pub add_transparent_alpha: bool,
-    /// Use alpha-weighted color filtering for straight-alpha diffuse and skin maps.
-    pub filter_alpha: bool,
     pub mipmaps: bool,
     pub best_format: i32,
     pub convert: bool,
@@ -102,34 +98,20 @@ pub fn compute_texture_steps(
         }
     }
 
-    let optimal_mips = optimal_mip_count(dim) == info.mip_levels as usize;
-    result.mipmaps =
-        (settings.mipmaps && !optimal_mips) || (info.mip_levels > 1 && result.resize.is_some());
-
     let landscape_texture = settings.game == 4 && is_landscape_texture(path, settings);
     let needs_alpha_for_format = output_format_depends_on_alpha(texture.raw_format, dim, settings)
         || (!landscape_texture
             && role_format_depends_on_alpha(texture_type, texture.raw_format, dim, settings));
-    // Resizing or rebuilding mips discards every source level except mip zero.
     let opaque_alpha = if landscape_texture || needs_alpha_for_format {
-        if result.mipmaps || result.resize.is_some() {
-            texture.alpha_all_opaque_top_mip().unwrap_or(false)
-        } else {
-            texture.alpha_all_opaque().unwrap_or(false)
-        }
+        texture.alpha_all_opaque().unwrap_or(false)
     } else {
         true
     };
     result.add_transparent_alpha = landscape_texture && opaque_alpha;
-    result.filter_alpha = !result.add_transparent_alpha
-        && matches!(texture_type, Some(TextureType::Diffuse | TextureType::Skin))
-        && texture.format.has_alpha()
-        && matches!(
-            texture.alpha_mode,
-            alpha_mode
-                if alpha_mode == AlphaMode::Unknown as u32
-                    || alpha_mode == AlphaMode::Straight as u32
-        );
+
+    let optimal_mips = optimal_mip_count(dim) == info.mip_levels as usize;
+    result.mipmaps =
+        (settings.mipmaps && !optimal_mips) || (info.mip_levels > 1 && result.resize.is_some());
 
     result.best_format = best_output_format(
         texture.raw_format,
@@ -161,13 +143,13 @@ pub fn optimize_texture(
         if resize.w > u32::MAX as usize || resize.h > u32::MAX as usize {
             return Err(TextureError::BadInput);
         }
-        texture.resize_with_alpha(resize.w as u32, resize.h as u32, steps.filter_alpha)?;
+        texture.resize(resize.w as u32, resize.h as u32)?;
     }
     if steps.add_transparent_alpha {
         texture.make_transparent_alpha()?;
     }
     if steps.mipmaps {
-        texture.generate_mipmaps_with_alpha(steps.filter_alpha)?;
+        texture.generate_mipmaps()?;
     }
 
     if should_convert && texture.raw_format != steps.best_format {
@@ -472,153 +454,6 @@ mod tests {
     }
 
     #[test]
-    fn normal_format_selection_checks_only_mips_that_will_be_kept() {
-        let make_bc7_texture = || {
-            let mut texture = make_texture(4, 4, Format::Rgba8Unorm, 1, 2);
-            for pixel in texture.data[..64].chunks_exact_mut(4) {
-                pixel.copy_from_slice(&[128, 128, 255, 255]);
-            }
-            for pixel in texture.data[64..].chunks_exact_mut(4) {
-                pixel.copy_from_slice(&[128, 128, 255, 0]);
-            }
-            texture.convert(Format::Bc7Unorm).unwrap();
-            texture
-        };
-
-        let mut regenerated = make_bc7_texture();
-        assert!(regenerated
-            .mip_rgba8(0, 0)
-            .unwrap()
-            .chunks_exact(4)
-            .all(|pixel| pixel[3] == 255));
-        assert!(regenerated
-            .mip_rgba8(0, 1)
-            .unwrap()
-            .chunks_exact(4)
-            .all(|pixel| pixel[3] == 0));
-
-        let settings = Settings::for_game(4);
-        let steps = compute_texture_steps(&regenerated, b"textures/test/rock_n.dds", &settings);
-        assert!(steps.mipmaps);
-        assert_eq!(steps.best_format, Format::Bc5Unorm as i32);
-        optimize_texture(&mut regenerated, steps).unwrap();
-        assert_eq!(regenerated.format, Format::Bc5Unorm);
-        assert_eq!(regenerated.mip_levels, 3);
-
-        let mut retained = make_bc7_texture();
-        let mut settings = Settings::for_game(4);
-        settings.mipmaps = false;
-        let steps = compute_texture_steps(&retained, b"textures/test/rock_n.dds", &settings);
-        assert!(!steps.mipmaps);
-        assert_eq!(steps.best_format, Format::Bc7Unorm as i32);
-        optimize_texture(&mut retained, steps).unwrap();
-        assert_eq!(retained.format, Format::Bc7Unorm);
-        assert_eq!(retained.mip_levels, 2);
-    }
-
-    #[test]
-    fn alpha_filter_is_scoped_to_straight_alpha_diffuse_and_skin_maps() {
-        let settings = Settings::for_game(4);
-        let texture = make_texture(8, 8, Format::Rgba8Unorm, 1, 1);
-
-        assert!(
-            compute_texture_steps(&texture, b"textures/test/rock_d.dds", &settings).filter_alpha
-        );
-        assert!(
-            compute_texture_steps(&texture, b"textures/test/skin_sk.dds", &settings).filter_alpha
-        );
-        assert!(
-            !compute_texture_steps(&texture, b"textures/test/rock_n.dds", &settings).filter_alpha
-        );
-        assert!(
-            !compute_texture_steps(&texture, b"textures/test/rock_p.dds", &settings).filter_alpha
-        );
-
-        let mut premultiplied = texture;
-        premultiplied.alpha_mode = AlphaMode::PreMultiplied as u32;
-        assert!(
-            !compute_texture_steps(&premultiplied, b"textures/test/rock_d.dds", &settings)
-                .filter_alpha
-        );
-    }
-
-    #[test]
-    fn optimize_builds_diffuse_mips_without_transparent_rgb_bleed() {
-        let mut texture = make_texture(2, 2, Format::Rgba8Unorm, 1, 1);
-        texture.data.copy_from_slice(&[
-            255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 0, 255, 0, 255,
-        ]);
-        let mut settings = bare_settings();
-        settings.mipmaps = true;
-
-        let steps = compute_texture_steps(&texture, b"textures/test/leaf_d.dds", &settings);
-        assert!(steps.filter_alpha);
-        assert!(steps.mipmaps);
-        optimize_texture(&mut texture, steps).unwrap();
-
-        assert_eq!(texture.mip_rgba8(0, 1).unwrap(), [0, 255, 0, 64]);
-    }
-
-    #[test]
-    fn alpha_filter_improves_compressed_diffuse_mip_compositing_error() {
-        let make_leaf = || {
-            let mut texture = make_texture(8, 8, Format::Rgba8Unorm, 1, 1);
-            for block_y in 0..4 {
-                for block_x in 0..4 {
-                    for y in 0..2 {
-                        for x in 0..2 {
-                            let pixel = (((block_y * 2 + y) * 8 + block_x * 2 + x) as usize) * 4;
-                            let rgba = if x == 0 && y == 0 {
-                                [0, 255, 0, 255]
-                            } else {
-                                [255, 0, 255, 0]
-                            };
-                            texture.data[pixel..pixel + 4].copy_from_slice(&rgba);
-                        }
-                    }
-                }
-            }
-            texture
-        };
-        let mut settings = Settings::for_game(4);
-        settings.mipmaps = true;
-        let mut filtered = make_leaf();
-        let mut unfiltered = make_leaf();
-        let filtered_steps =
-            compute_texture_steps(&filtered, b"textures/test/leaf_d.dds", &settings);
-        let mut unfiltered_steps = filtered_steps;
-        unfiltered_steps.filter_alpha = false;
-
-        optimize_texture(&mut filtered, filtered_steps).unwrap();
-        optimize_texture(&mut unfiltered, unfiltered_steps).unwrap();
-        assert_eq!(filtered.format, Format::Bc7Unorm);
-        assert_eq!(unfiltered.format, Format::Bc7Unorm);
-
-        let filtered_mip = filtered.mip_rgba8(0, 1).unwrap();
-        let unfiltered_mip = unfiltered.mip_rgba8(0, 1).unwrap();
-        let compositing_error = |pixels: &[u8]| {
-            pixels
-                .chunks_exact(4)
-                .map(|pixel| {
-                    let mut error = 0i64;
-                    for (channel, target) in [0u32, 64, 0].into_iter().enumerate() {
-                        let visible = (u32::from(pixel[channel]) * u32::from(pixel[3]) + 127) / 255;
-                        let delta = i64::from(visible) - i64::from(target);
-                        error += delta * delta;
-                    }
-                    error
-                })
-                .sum::<i64>()
-        };
-        assert!(
-            compositing_error(&filtered_mip) < compositing_error(&unfiltered_mip),
-            "filtered={}, unfiltered={}",
-            compositing_error(&filtered_mip),
-            compositing_error(&unfiltered_mip)
-        );
-    }
-
-    #[test]
     fn no_op_optimization_preserves_compressed_blocks() {
         let mut texture = make_texture(32, 32, Format::Rgba8Unorm, 1, 1);
         for (index, pixel) in texture.data.chunks_exact_mut(4).enumerate() {
@@ -735,7 +570,6 @@ mod tests {
         settings.landscape_textures = vec![b"landscape/file.dds".to_vec()];
         let steps = compute_texture_steps(&texture, b"textures/landscape/file.dds", &settings);
         assert!(steps.add_transparent_alpha);
-        assert!(!steps.filter_alpha);
         optimize_texture(&mut texture, steps).unwrap();
         assert!(texture
             .mip_rgba8(0, 0)
