@@ -607,6 +607,15 @@ impl Texture {
     }
 
     pub fn resize(&mut self, width: u32, height: u32) -> Result<()> {
+        self.resize_with_alpha(width, height, false)
+    }
+
+    pub(crate) fn resize_with_alpha(
+        &mut self,
+        width: u32,
+        height: u32,
+        filter_alpha: bool,
+    ) -> Result<()> {
         if width == 0 || height == 0 || self.depth != 1 {
             return Err(TextureError::BadInput);
         }
@@ -632,6 +641,7 @@ impl Texture {
                 &source,
                 pixel_type,
                 self.format,
+                filter_alpha,
                 &mut resizer,
             )?);
         }
@@ -646,6 +656,10 @@ impl Texture {
     }
 
     pub fn generate_mipmaps(&mut self) -> Result<()> {
+        self.generate_mipmaps_with_alpha(false)
+    }
+
+    pub(crate) fn generate_mipmaps_with_alpha(&mut self, filter_alpha: bool) -> Result<()> {
         if self.depth != 1 {
             return Err(TextureError::BadInput);
         }
@@ -720,6 +734,7 @@ impl Texture {
                     target,
                     pixel_type,
                     self.format,
+                    filter_alpha,
                     &mut resizer,
                 )?;
 
@@ -883,6 +898,7 @@ fn resize_image(
     source_data: &[u8],
     pixel_type: PixelType,
     format: Format,
+    filter_alpha: bool,
     resizer: &mut Resizer,
 ) -> Result<Vec<u8>> {
     let target_len = (target_width as usize)
@@ -903,6 +919,7 @@ fn resize_image(
         &mut target_data,
         pixel_type,
         format,
+        filter_alpha,
         resizer,
     )?;
     Ok(target_data)
@@ -917,6 +934,7 @@ fn resize_image_into(
     target_data: &mut [u8],
     pixel_type: PixelType,
     format: Format,
+    filter_alpha: bool,
     resizer: &mut Resizer,
 ) -> Result<()> {
     // Fuse the two box-filter axes for exact 2x unorm downsizes.
@@ -932,6 +950,7 @@ fn resize_image_into(
                 source_data,
                 target_data,
                 channels,
+                filter_alpha,
             );
         }
     }
@@ -942,7 +961,7 @@ fn resize_image_into(
         .map_err(|_| TextureError::BadInput)?;
     let options = ResizeOptions::new()
         .resize_alg(ResizeAlg::Convolution(FilterType::Box))
-        .use_alpha(false);
+        .use_alpha(filter_alpha);
     resizer
         .resize(&source, &mut target, &options)
         .map_err(|_| TextureError::BadInput)?;
@@ -966,6 +985,7 @@ fn resize_box_2x_into(
     source_data: &[u8],
     target_data: &mut [u8],
     channels: usize,
+    filter_alpha: bool,
 ) -> Result<()> {
     const ROWS_PER_TASK: usize = 8;
     const PARALLEL_MIN_TARGET_BYTES: usize = 64 * 1024;
@@ -996,6 +1016,41 @@ fn resize_box_2x_into(
             for x in 0..target_width as usize {
                 let source_x = x * channels * 2;
                 let target_x = x * channels;
+                if filter_alpha && channels == 4 {
+                    let top_left = top + source_x;
+                    let top_right = top_left + channels;
+                    let bottom_left = bottom + source_x;
+                    let bottom_right = bottom_left + channels;
+                    let alphas = [
+                        source_data[top_left + 3] as u32,
+                        source_data[top_right + 3] as u32,
+                        source_data[bottom_left + 3] as u32,
+                        source_data[bottom_right + 3] as u32,
+                    ];
+                    let alpha_sum = alphas.iter().sum::<u32>();
+                    if alpha_sum == 0 {
+                        target_row[target_x..target_x + 3].fill(0);
+                    } else if alpha_sum == 4 * 255 {
+                        for channel in 0..3 {
+                            let sum = source_data[top_left + channel] as u16
+                                + source_data[top_right + channel] as u16
+                                + source_data[bottom_left + channel] as u16
+                                + source_data[bottom_right + channel] as u16;
+                            target_row[target_x + channel] = ((sum + 2) / 4) as u8;
+                        }
+                    } else {
+                        for channel in 0..3 {
+                            let weighted_sum = source_data[top_left + channel] as u32 * alphas[0]
+                                + source_data[top_right + channel] as u32 * alphas[1]
+                                + source_data[bottom_left + channel] as u32 * alphas[2]
+                                + source_data[bottom_right + channel] as u32 * alphas[3];
+                            target_row[target_x + channel] =
+                                ((weighted_sum + alpha_sum / 2) / alpha_sum) as u8;
+                        }
+                    }
+                    target_row[target_x + 3] = ((alpha_sum + 2) / 4) as u8;
+                    continue;
+                }
                 for channel in 0..channels {
                     let sum = source_data[top + source_x + channel] as u16
                         + source_data[top + source_x + channels + channel] as u16
@@ -1523,5 +1578,70 @@ mod tests {
         assert_eq!(texture.mip_levels, 4);
         assert_eq!(texture.layers, 2);
         assert_eq!(texture.data.len(), 2 * (32 + 8 + 2 + 1));
+    }
+
+    #[test]
+    fn alpha_aware_box_filter_removes_hidden_color_bleed() {
+        let mut straight = Texture::create(TextureInfo {
+            width: 2,
+            height: 2,
+            depth: 1,
+            array_size: 1,
+            mip_levels: 1,
+            format: Format::Rgba8Unorm as i32,
+            ..TextureInfo::default()
+        })
+        .unwrap();
+        straight.data.copy_from_slice(&[
+            255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 0, 255, 0, 255,
+        ]);
+
+        let mut unweighted = Texture::create(TextureInfo {
+            width: 2,
+            height: 2,
+            depth: 1,
+            array_size: 1,
+            mip_levels: 1,
+            format: Format::Rgba8Unorm as i32,
+            ..TextureInfo::default()
+        })
+        .unwrap();
+        unweighted.data.copy_from_slice(&straight.data);
+        unweighted.resize(1, 1).unwrap();
+        straight.resize_with_alpha(1, 1, true).unwrap();
+
+        assert_eq!(unweighted.data, [191, 64, 191, 64]);
+        assert_eq!(straight.data, [0, 255, 0, 64]);
+    }
+
+    #[test]
+    fn alpha_aware_resizer_handles_non_two_to_one_dimensions() {
+        let pixels = [
+            255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 255, 0, 0, 255, 0, 255, 255, 0,
+            255, 0,
+        ];
+        let make_texture = || {
+            let mut texture = Texture::create(TextureInfo {
+                width: 3,
+                height: 2,
+                depth: 1,
+                array_size: 1,
+                mip_levels: 1,
+                format: Format::Rgba8Unorm as i32,
+                ..TextureInfo::default()
+            })
+            .unwrap();
+            texture.data.copy_from_slice(&pixels);
+            texture
+        };
+
+        let mut straight = make_texture();
+        let mut unweighted = make_texture();
+        straight.resize_with_alpha(1, 1, true).unwrap();
+        unweighted.resize(1, 1).unwrap();
+
+        assert_eq!(&straight.data[..3], &[0, 255, 0]);
+        assert!(straight.data[3] > 0);
+        assert_ne!(&unweighted.data[..3], &straight.data[..3]);
     }
 }
