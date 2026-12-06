@@ -1,4 +1,4 @@
-use std::io::Cursor;
+use std::io::{Cursor, Write};
 use std::path::Path;
 
 use fast_image_resize::{
@@ -112,8 +112,19 @@ impl Texture {
     }
 
     pub fn save(&self, path: impl AsRef<Path>) -> Result<()> {
-        let bytes = self.to_bytes()?;
-        std::fs::write(path, bytes).map_err(|_| TextureError::WriteFailure)
+        if let Some(header) = &self.opaque_dds_header {
+            let mut file = std::fs::File::create(path).map_err(|_| TextureError::WriteFailure)?;
+            file.write_all(header)
+                .and_then(|()| file.write_all(&self.data))
+                .map_err(|_| TextureError::WriteFailure)?;
+            return Ok(());
+        }
+
+        let header = self.dds_header_bytes(0)?;
+        let mut file = std::fs::File::create(path).map_err(|_| TextureError::WriteFailure)?;
+        file.write_all(&header)
+            .and_then(|()| file.write_all(&self.data))
+            .map_err(|_| TextureError::WriteFailure)
     }
 
     pub fn from_bytes(bytes: &[u8]) -> Result<Self> {
@@ -491,19 +502,23 @@ impl Texture {
             return Ok(bytes);
         }
 
+        let mut bytes = self.dds_header_bytes(self.data.len())?;
+        bytes.extend_from_slice(&self.data);
+        Ok(bytes)
+    }
+
+    fn dds_header_bytes(&self, trailing_data_len: usize) -> Result<Vec<u8>> {
         let dds = self.dds_header()?;
         let header_len: usize = if dds.header10.is_some() { 148 } else { 128 };
         let capacity = header_len
-            .checked_add(self.data.len())
+            .checked_add(trailing_data_len)
             .ok_or(TextureError::BadInput)?;
-        let mut cursor = Cursor::new(Vec::with_capacity(capacity));
-        dds.write(&mut cursor)
+        let mut bytes = Vec::with_capacity(capacity);
+        dds.write(&mut bytes)
             .map_err(|_| TextureError::WriteFailure)?;
-        let mut bytes = cursor.into_inner();
         if bytes.len() < 32 {
             return Err(TextureError::WriteFailure);
         }
-        bytes.extend_from_slice(&self.data);
 
         // DirectXTex writes an explicit depth and mip count of one for 2D
         // textures and sets DDSD_MIPMAPCOUNT even when the file has one mip.
