@@ -45,7 +45,9 @@ python3 benchmarks/tex/compare_optimize_directxtex_gpu.py \
 
 The runner creates deterministic 4096² RGBA fixtures, encodes one-mip BC7 inputs, then compares the full Rust optimization pipeline with DirectXTex GPU output. It records DirectCompute adapter confirmation and uses `texconv`'s processing time so Wine startup is excluded. Its generated PSNR compares pipeline outputs, not quality against the original uncompressed image.
 
-The recorded [historical C++ bethutil pipeline comparison](./results/optimize-rust-vs-historical-directxtex-gpu.md) uses the C++ implementation from commit `10e9f468aae8a7e1d443d069d5ae8a4f2b6c6563` and DirectXTex GPU compression. Its benchmark runner source was removed with the C++ texture code; the report and raw data remain as historical results.
+The recorded [initial historical C++ bethutil pipeline comparison](./results/optimize-rust-micro-vs-historical-directxtex-gpu.md) uses the C++ implementation from commit `10e9f468aae8a7e1d443d069d5ae8a4f2b6c6563` and DirectXTex GPU compression. Its benchmark runner source was removed with the C++ texture code; the report and raw data remain as historical results.
+
+The latest [micro-optimization evaluation](./results/optimize-micro-optimization-evaluation.md) compares the pre-optimization Rust pipeline with the current Rust code across BC7, BC5, BC4, multi-mip, and no-op workloads. It also reruns the historical C++ bethutil benchmark with DirectXTex GPU compression on three BC7 workloads. Wine startup and Direct3D device initialization are excluded from measured samples. Use that evaluation for current timings; the initial comparison above is an earlier independent run.
 
 ## Archived comparisons
 
