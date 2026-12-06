@@ -58,15 +58,17 @@ fn run_once(input: &Path, output: &Path, settings: &Settings) -> Result<Sample, 
     let mut texture = Texture::load(input)?;
     let load = started.elapsed().as_secs_f64();
     let input_info = texture.info();
-    let decompression = format_is_compressed(input_info.format);
 
     let started = Instant::now();
     let path_bytes = input.to_string_lossy();
     let steps = compute_texture_steps(&texture, path_bytes.as_bytes(), settings);
+    let has_transform = steps.resize.is_some() || steps.add_transparent_alpha || steps.mipmaps;
+    let will_process = has_transform || input_info.format != steps.best_format;
+    let decompression = will_process && format_is_compressed(input_info.format);
     optimize_texture(&mut texture, steps)?;
     let optimize = started.elapsed().as_secs_f64();
     let output_info = texture.info();
-    let compression = format_is_compressed(steps.best_format) && (steps.convert || decompression);
+    let compression = will_process && format_is_compressed(output_info.format);
 
     let started = Instant::now();
     texture.save(output)?;
