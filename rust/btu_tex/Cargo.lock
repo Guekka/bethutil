@@ -123,6 +123,7 @@ checksum = "8d521509f38a9ab0fce76656a0416161ee5d42c1eab6672b958391e2ac7a0e31"
 name = "bethutil_tex"
 version = "0.1.0"
 dependencies = [
+ "bcdec_rs",
  "fast_image_resize",
  "image",
  "image_dds",
