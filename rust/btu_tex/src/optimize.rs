@@ -126,12 +126,21 @@ pub fn compute_texture_steps(
         }
     }
 
+    let optimal_mips = optimal_mip_count(dim) == info.mip_levels as usize;
+    result.mipmaps =
+        (settings.mipmaps && !optimal_mips) || (info.mip_levels > 1 && result.resize.is_some());
+
     let landscape_texture = settings.game == Game::Sse && is_landscape_texture(path, settings);
     let needs_alpha_for_format = output_format_depends_on_alpha(texture.raw_format, dim, settings)
         || (!landscape_texture
             && role_format_depends_on_alpha(texture_type, texture.raw_format, dim, settings));
+    // Resizing or rebuilding mips discards every source level except mip zero.
     let opaque_alpha = if landscape_texture || needs_alpha_for_format {
-        texture.alpha_all_opaque().unwrap_or(false)
+        if result.mipmaps || result.resize.is_some() {
+            texture.alpha_all_opaque_top_mip().unwrap_or(false)
+        } else {
+            texture.alpha_all_opaque().unwrap_or(false)
+        }
     } else {
         true
     };
@@ -145,10 +154,6 @@ pub fn compute_texture_steps(
                 if alpha_mode == AlphaMode::Unknown as u32
                     || alpha_mode == AlphaMode::Straight as u32
         );
-
-    let optimal_mips = optimal_mip_count(dim) == info.mip_levels as usize;
-    result.mipmaps =
-        (settings.mipmaps && !optimal_mips) || (info.mip_levels > 1 && result.resize.is_some());
 
     result.best_format = best_output_format(
         info.format,
@@ -507,6 +512,51 @@ mod tests {
         .unwrap();
         let cube_steps = compute_texture_steps(&cubemap, b"textures/test/sky_e.dds", &settings);
         assert_eq!(cube_steps.best_format, Format::BC7_UNorm);
+    }
+
+    #[test]
+    fn normal_format_selection_checks_only_mips_that_will_be_kept() {
+        let make_bc7_texture = || {
+            let mut texture = make_texture(4, 4, Format::Rgba8Unorm, 1, 2);
+            for pixel in texture.data[..64].chunks_exact_mut(4) {
+                pixel.copy_from_slice(&[128, 128, 255, 255]);
+            }
+            for pixel in texture.data[64..].chunks_exact_mut(4) {
+                pixel.copy_from_slice(&[128, 128, 255, 0]);
+            }
+            texture.convert(Format::Bc7Unorm).unwrap();
+            texture
+        };
+
+        let mut regenerated = make_bc7_texture();
+        assert!(regenerated
+            .mip_rgba8(0, 0)
+            .unwrap()
+            .chunks_exact(4)
+            .all(|pixel| pixel[3] == 255));
+        assert!(regenerated
+            .mip_rgba8(0, 1)
+            .unwrap()
+            .chunks_exact(4)
+            .all(|pixel| pixel[3] == 0));
+
+        let settings = Settings::for_game(4);
+        let steps = compute_texture_steps(&regenerated, b"textures/test/rock_n.dds", &settings);
+        assert!(steps.mipmaps);
+        assert_eq!(steps.best_format, Format::Bc5Unorm as i32);
+        optimize_texture(&mut regenerated, steps).unwrap();
+        assert_eq!(regenerated.format, Format::Bc5Unorm);
+        assert_eq!(regenerated.mip_levels, 3);
+
+        let mut retained = make_bc7_texture();
+        let mut settings = Settings::for_game(4);
+        settings.mipmaps = false;
+        let steps = compute_texture_steps(&retained, b"textures/test/rock_n.dds", &settings);
+        assert!(!steps.mipmaps);
+        assert_eq!(steps.best_format, Format::Bc7Unorm as i32);
+        optimize_texture(&mut retained, steps).unwrap();
+        assert_eq!(retained.format, Format::Bc7Unorm);
+        assert_eq!(retained.mip_levels, 2);
     }
 
     #[test]
