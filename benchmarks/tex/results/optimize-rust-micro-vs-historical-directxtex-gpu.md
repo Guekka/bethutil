@@ -1,6 +1,6 @@
-# Initial full optimize() pipeline run: Rust vs historical bethutil DirectXTex GPU
+# Early full optimize() pipeline run: Rust vs historical bethutil DirectXTex GPU
 
-This is the initial two-workload measurement. The later [micro-optimization evaluation](./optimize-micro-optimization-evaluation.md) contains the latest current-Rust timings and adds a full-source-mip BC7 workload.
+This is an early two-workload rerun. The later [micro-optimization evaluation](./optimize-micro-optimization-evaluation.md) contains the latest current-Rust timings and adds a full-source-mip BC7 workload.
 
 ## End-to-end timings
 
