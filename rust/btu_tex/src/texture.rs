@@ -629,21 +629,32 @@ impl Texture {
         }
 
         let pixel_type = self.pixel_type().ok_or(TextureError::BadInput)?;
+        let target_layer_size = (width as usize)
+            .checked_mul(height as usize)
+            .and_then(|pixels| pixels.checked_mul(pixel_type.size()))
+            .ok_or(TextureError::BadInput)?;
+        let output_size = target_layer_size
+            .checked_mul(self.layers as usize)
+            .ok_or(TextureError::BadInput)?;
         let mut data = Vec::new();
+        data.try_reserve_exact(output_size)
+            .map_err(|_| TextureError::MemoryAllocation)?;
+        data.resize(output_size, 0);
         let mut resizer = Resizer::new();
-        for layer in 0..self.layers {
-            let source = self.mip_data(layer, 0)?;
-            data.extend(resize_image(
+        for (layer, target) in data.chunks_exact_mut(target_layer_size).enumerate() {
+            let source = self.mip_data(layer as u32, 0)?;
+            resize_image_into(
                 self.width,
                 self.height,
                 width,
                 height,
                 &source,
+                target,
                 pixel_type,
                 self.format,
                 filter_alpha,
                 &mut resizer,
-            )?);
+            )?;
         }
         self.width = width;
         self.height = height;
@@ -888,41 +899,6 @@ fn format_bytes_per_pixel(format: ImageFormat) -> Option<usize> {
         F::Bgr8Unorm => 3,
         _ => return None,
     })
-}
-
-fn resize_image(
-    source_width: u32,
-    source_height: u32,
-    target_width: u32,
-    target_height: u32,
-    source_data: &[u8],
-    pixel_type: PixelType,
-    format: Format,
-    filter_alpha: bool,
-    resizer: &mut Resizer,
-) -> Result<Vec<u8>> {
-    let target_len = (target_width as usize)
-        .checked_mul(target_height as usize)
-        .and_then(|pixels| pixels.checked_mul(pixel_type.size()))
-        .ok_or(TextureError::BadInput)?;
-    let mut target_data = Vec::new();
-    target_data
-        .try_reserve_exact(target_len)
-        .map_err(|_| TextureError::MemoryAllocation)?;
-    target_data.resize(target_len, 0);
-    resize_image_into(
-        source_width,
-        source_height,
-        target_width,
-        target_height,
-        source_data,
-        &mut target_data,
-        pixel_type,
-        format,
-        filter_alpha,
-        resizer,
-    )?;
-    Ok(target_data)
 }
 
 fn resize_image_into(
@@ -1578,6 +1554,36 @@ mod tests {
         assert_eq!(texture.mip_levels, 4);
         assert_eq!(texture.layers, 2);
         assert_eq!(texture.data.len(), 2 * (32 + 8 + 2 + 1));
+    }
+
+    #[test]
+    fn resizing_array_layers_keeps_layer_data_separate() {
+        let mut texture = Texture::create(TextureInfo {
+            width: 4,
+            height: 4,
+            depth: 1,
+            array_size: 2,
+            mip_levels: 1,
+            format: Format::Rgba8Unorm as i32,
+            ..TextureInfo::default()
+        })
+        .unwrap();
+        for pixel in texture.data[..64].chunks_exact_mut(4) {
+            pixel.copy_from_slice(&[255, 0, 0, 255]);
+        }
+        for pixel in texture.data[64..].chunks_exact_mut(4) {
+            pixel.copy_from_slice(&[0, 0, 255, 255]);
+        }
+
+        texture.resize(2, 2).unwrap();
+
+        assert_eq!(texture.data.len(), 2 * 2 * 2 * 4);
+        assert!(texture.data[..16]
+            .chunks_exact(4)
+            .all(|pixel| pixel == [255, 0, 0, 255]));
+        assert!(texture.data[16..]
+            .chunks_exact(4)
+            .all(|pixel| pixel == [0, 0, 255, 255]));
     }
 
     #[test]
