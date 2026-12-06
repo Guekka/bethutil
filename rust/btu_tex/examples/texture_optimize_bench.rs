@@ -177,7 +177,7 @@ fn run() -> Result<(), String> {
         .len();
 
     println!(
-        "{{\"backend\":\"rust-fast\",\"pipeline\":\"optimize-sse\",\"runs\":{runs},\"warmups\":{warmups},\"median_wall_seconds\":{},\"median_phase_seconds\":{{\"load\":{},\"compute_steps_and_optimize\":{},\"save\":{}}},\"input\":{},\"output\":{},\"effective_operations\":{{\"decompression\":{},\"resize\":{},\"mipmaps\":{},\"compression\":{}}},\"wall_samples_seconds\":{},\"phase_samples_seconds\":{{\"load\":{},\"compute_steps_and_optimize\":{},\"save\":{}}},\"optimization_steps\":{{\"resize\":{},\"add_transparent_alpha\":{},\"mipmaps\":{},\"best_format\":{},\"convert\":{}}},\"output_bytes\":{}}}",
+        "{{\"backend\":\"rust-fast\",\"pipeline\":\"optimize-sse\",\"runs\":{runs},\"warmups\":{warmups},\"median_wall_seconds\":{},\"median_phase_seconds\":{{\"load\":{},\"compute_steps_and_optimize\":{},\"save\":{}}},\"input\":{},\"output\":{},\"effective_operations\":{{\"decompression\":{},\"resize\":{},\"mipmaps\":{},\"compression\":{}}},\"wall_samples_seconds\":{},\"phase_samples_seconds\":{{\"load\":{},\"compute_steps_and_optimize\":{},\"save\":{}}},\"optimization_steps\":{{\"resize\":{},\"add_transparent_alpha\":{},\"filter_alpha\":{},\"mipmaps\":{},\"best_format\":{},\"convert\":{}}},\"output_bytes\":{}}}",
         median(&wall),
         median(&load),
         median(&optimize),
@@ -194,6 +194,7 @@ fn run() -> Result<(), String> {
         json_array(&save),
         resize,
         bool_json(last.steps.add_transparent_alpha),
+        bool_json(last.steps.filter_alpha),
         bool_json(last.steps.mipmaps),
         dxgi_format_to_raw(last.steps.best_format),
         bool_json(last.steps.convert),
