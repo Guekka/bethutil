@@ -4,8 +4,8 @@ use crate::{
         Dimension, ResizeRatio,
     },
     formats::{
-        format_has_alpha, format_is_compressed, guess_best_format, BestFormatFor,
-        GuessBestFormatArgs,
+        format_has_alpha, format_is_compressed, guess_best_format, guess_texture_type_from_path,
+        BestFormatFor, GuessBestFormatArgs, TextureType,
     },
     Format, Texture, TextureError,
 };
@@ -76,6 +76,11 @@ pub fn compute_texture_steps(
     settings: &Settings,
 ) -> OptimizationSteps {
     let info = texture.info();
+    let texture_type = if info.is_cubemap != 0 {
+        Some(TextureType::Cube)
+    } else {
+        guess_texture_type_from_path(path)
+    };
     let mut result = OptimizationSteps::default();
     result.convert = conversion_required(texture, path, settings);
 
@@ -106,6 +111,7 @@ pub fn compute_texture_steps(
         texture.alpha_all_opaque().unwrap_or(false),
         dim,
         settings,
+        texture_type,
         result.add_transparent_alpha,
     );
     result
@@ -169,9 +175,10 @@ fn best_output_format(
     opaque_alpha: bool,
     dim: Dimension,
     settings: &Settings,
+    texture_type: Option<TextureType>,
     force_alpha: bool,
 ) -> i32 {
-    guess_best_format(
+    let best_format = guess_best_format(
         current_format,
         settings.output_format,
         GuessBestFormatArgs {
@@ -179,6 +186,59 @@ fn best_output_format(
             allow_compressed: settings.compress && can_be_compressed(dim),
             force_alpha,
         },
+    );
+
+    // Skyrim Special Edition, Fallout 4, and Starfield use Direct3D 11/12.
+    // Keep the older Direct3D 9 profiles on their existing BC1/BC3 policy.
+    let modern_game = matches!(settings.game, 4..=6);
+    let compressed_output =
+        format_is_compressed(current_format) || (settings.compress && can_be_compressed(dim));
+    if !modern_game || !compressed_output || dim.w < 4 || dim.h < 4 || force_alpha {
+        return best_format;
+    }
+
+    match texture_type {
+        // Tangent-space normals need two high quality channels. Preserve BC7
+        // when alpha contains data (commonly a specular mask in Bethesda DDSes).
+        Some(TextureType::Normal) if opaque_alpha && can_encode_bc5_normal(current_format) => {
+            Format::Bc5Unorm as i32
+        }
+        // These roles can be scalar masks or height maps. Use BC4 only when
+        // the source is explicitly single-channel; packed RGB/RGBA maps stay
+        // on the game's normal BC7 policy.
+        Some(
+            TextureType::Parallax
+            | TextureType::Specular
+            | TextureType::Glow
+            | TextureType::Backlight
+            | TextureType::EnvironmentMask,
+        ) if is_single_channel_unorm(current_format) => Format::Bc4Unorm as i32,
+        // Diffuse and cubemap textures keep BC7; model-space normals also
+        // retain all three direction channels.
+        _ => best_format,
+    }
+}
+
+fn can_encode_bc5_normal(current_format: i32) -> bool {
+    matches!(
+        Format::from_raw(current_format),
+        Format::Rg8Unorm
+            | Format::R16G16Unorm
+            | Format::R16G16B16A16Unorm
+            | Format::Rgba8Unorm
+            | Format::Bc1Unorm
+            | Format::Bc2Unorm
+            | Format::Bc3Unorm
+            | Format::Bc5Unorm
+            | Format::Bgra8Unorm
+            | Format::Bc7Unorm
+    )
+}
+
+fn is_single_channel_unorm(current_format: i32) -> bool {
+    matches!(
+        Format::from_raw(current_format),
+        Format::R8Unorm | Format::Bc4Unorm
     )
 }
 
@@ -321,6 +381,40 @@ mod tests {
         assert!(steps.mipmaps);
         assert_eq!(steps.best_format, Format::Bc5Unorm as i32);
         assert!(steps.convert);
+    }
+
+    #[test]
+    fn role_aware_format_selection_uses_channel_efficient_game_formats() {
+        let settings = Settings::for_game(4);
+
+        let mut normal = make_texture(8, 8, Format::Rgba8Unorm, 1, 1);
+        for pixel in normal.data.chunks_exact_mut(4) {
+            pixel[3] = 255;
+        }
+        let normal_steps = compute_texture_steps(&normal, b"textures/test/rock_n.dds", &settings);
+        assert_eq!(normal_steps.best_format, Format::Bc5Unorm as i32);
+
+        let scalar = make_texture(8, 8, Format::R8Unorm, 1, 1);
+        let scalar_steps = compute_texture_steps(&scalar, b"textures/test/rock_p.dds", &settings);
+        assert_eq!(scalar_steps.best_format, Format::Bc4Unorm as i32);
+
+        let diffuse = make_texture(8, 8, Format::Rgba8Unorm, 1, 1);
+        let diffuse_steps = compute_texture_steps(&diffuse, b"textures/test/rock_d.dds", &settings);
+        assert_eq!(diffuse_steps.best_format, Format::Bc7Unorm as i32);
+
+        let cubemap = Texture::create(TextureInfo {
+            width: 8,
+            height: 8,
+            depth: 1,
+            array_size: 1,
+            mip_levels: 1,
+            format: Format::Rgba8Unorm as i32,
+            is_cubemap: 1,
+            ..TextureInfo::default()
+        })
+        .unwrap();
+        let cube_steps = compute_texture_steps(&cubemap, b"textures/test/sky_e.dds", &settings);
+        assert_eq!(cube_steps.best_format, Format::Bc7Unorm as i32);
     }
 
     #[test]
