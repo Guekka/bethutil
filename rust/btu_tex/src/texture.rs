@@ -505,14 +505,33 @@ impl Texture {
     }
 
     pub fn alpha_all_opaque(&self) -> Result<bool> {
+        self.alpha_all_opaque_mips(self.mip_levels)
+    }
+
+    pub(crate) fn alpha_all_opaque_top_mip(&self) -> Result<bool> {
+        self.alpha_all_opaque_mips(1)
+    }
+
+    fn alpha_all_opaque_mips(&self, mip_levels: u32) -> Result<bool> {
+        if mip_levels == 0 || mip_levels > self.mip_levels {
+            return Err(TextureError::BadInput);
+        }
         if !format_has_alpha(self.raw_format) || self.alpha_mode == AlphaMode::Opaque as u32 {
             return Ok(true);
         }
         if self.raw_format == 65 {
-            return Ok(self.data.iter().all(|alpha| *alpha == 255));
+            for layer in 0..self.layers {
+                for mip in 0..mip_levels {
+                    if !self.mip_data(layer, mip)?.iter().all(|alpha| *alpha == 255) {
+                        return Ok(false);
+                    }
+                }
+            }
+            return Ok(true);
         }
         Ok(self
-            .rgba8_surface()?
+            .as_surface()?
+            .decode_layers_mipmaps_rgba8(0..self.layers, 0..mip_levels)?
             .data
             .chunks_exact(4)
             .all(|pixel| pixel[3] == 255))
