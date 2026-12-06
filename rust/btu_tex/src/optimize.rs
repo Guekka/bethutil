@@ -146,6 +146,14 @@ pub fn optimize_texture(
     texture: &mut Texture,
     steps: OptimizationSteps,
 ) -> crate::texture::Result<()> {
+    if steps.resize.is_none()
+        && !steps.add_transparent_alpha
+        && !steps.mipmaps
+        && texture.raw_format == steps.best_format
+    {
+        return Ok(());
+    }
+
     let must_decompress = format_is_compressed(texture.info().format);
     let should_convert = steps.convert || must_decompress || !format_has_alpha(steps.best_format);
 
@@ -459,6 +467,33 @@ mod tests {
         .unwrap();
         let cube_steps = compute_texture_steps(&cubemap, b"textures/test/sky_e.dds", &settings);
         assert_eq!(cube_steps.best_format, Format::BC7_UNorm);
+    }
+
+    #[test]
+    fn no_op_optimization_preserves_compressed_blocks() {
+        let mut texture = make_texture(32, 32, Format::Rgba8Unorm, 1, 1);
+        for (index, pixel) in texture.data.chunks_exact_mut(4).enumerate() {
+            pixel.copy_from_slice(
+                [
+                    (index % 251) as u8,
+                    ((index / 3) % 251) as u8,
+                    ((index / 7) % 251) as u8,
+                    255,
+                ]
+                .as_slice(),
+            );
+        }
+        texture.convert(Format::Bc7Unorm).unwrap();
+        let original_blocks = texture.data.clone();
+        let steps = OptimizationSteps {
+            best_format: Format::Bc7Unorm as i32,
+            ..OptimizationSteps::default()
+        };
+
+        optimize_texture(&mut texture, steps).unwrap();
+
+        assert_eq!(texture.data, original_blocks);
+        assert_eq!(texture.format, Format::Bc7Unorm);
     }
 
     #[test]
