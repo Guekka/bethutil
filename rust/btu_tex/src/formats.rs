@@ -46,7 +46,22 @@ pub fn guess_texture_type(path: &[u8]) -> Option<TextureType> {
     if path.len() < 6 || !path.ends_with(b".dds") {
         return None;
     }
-    let stem = &path[..path.len() - 4];
+    guess_texture_type_from_stem(&path[..path.len() - 4])
+}
+
+pub(crate) fn guess_texture_type_from_path(path: &[u8]) -> Option<TextureType> {
+    let filename = path
+        .iter()
+        .rposition(|byte| matches!(*byte, b'/' | b'\\'))
+        .map_or(path, |index| &path[index + 1..]);
+    let extension_start = filename.iter().rposition(|byte| *byte == b'.')?;
+    guess_texture_type_from_stem(&filename[..extension_start])
+}
+
+fn guess_texture_type_from_stem(stem: &[u8]) -> Option<TextureType> {
+    if stem.len() < 2 {
+        return None;
+    }
     let Some(separator) = stem.iter().rposition(|byte| *byte == b'_') else {
         return Some(TextureType::Diffuse);
     };
