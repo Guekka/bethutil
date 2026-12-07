@@ -7,7 +7,7 @@ use crate::{
         format_has_alpha, format_is_compressed, guess_best_format, BestFormatFor,
         GuessBestFormatArgs,
     },
-    Format, Texture, TextureError,
+    Format, Game, Texture, TextureError,
 };
 use image_dds::ddsfile::AlphaMode;
 
@@ -20,7 +20,7 @@ pub enum ResizeSpec {
 
 #[derive(Clone, Debug)]
 pub struct Settings {
-    pub game: u8,
+    pub game: Game,
     pub compress: bool,
     pub resize: ResizeSpec,
     pub mipmaps: bool,
@@ -52,11 +52,10 @@ impl Default for OptimizationSteps {
 }
 
 impl Settings {
-    pub fn for_game(game: u8) -> Self {
-        let is_sse_family = matches!(game, 4..=6);
-        let actual_game = if game == 7 { 0 } else { game.min(7) };
+    pub fn for_game(game: Game) -> Self {
+        let is_modern_game = matches!(game, Game::Sse | Game::Fo4 | Game::Starfield);
         let mut settings = Self {
-            game: actual_game,
+            game,
             compress: false,
             resize: ResizeSpec::None,
             mipmaps: true,
@@ -77,7 +76,7 @@ impl Settings {
             landscape_textures: Vec::new(),
         };
 
-        if is_sse_family {
+        if is_modern_game {
             settings.compress = true;
             settings.allowed_formats = vec![
                 Format::BC7_UNorm,
@@ -90,7 +89,6 @@ impl Settings {
             ];
             settings.output_format.compressed = Format::BC7_UNorm;
             settings.output_format.compressed_without_alpha = Format::BC7_UNorm;
-            settings.game = actual_game;
         }
 
         settings
@@ -120,7 +118,7 @@ pub fn compute_texture_steps(
         }
     }
 
-    if settings.game == 4 && transparent_alpha_required(texture, path, settings) {
+    if settings.game == Game::Sse && transparent_alpha_required(texture, path, settings) {
         result.add_transparent_alpha = true;
     }
 
@@ -291,7 +289,7 @@ mod tests {
     }
 
     fn bare_settings() -> Settings {
-        let mut settings = Settings::for_game(4);
+        let mut settings = Settings::for_game(Game::Sse);
         settings.compress = false;
         settings.resize = ResizeSpec::None;
         settings.mipmaps = false;
@@ -307,7 +305,7 @@ mod tests {
 
     #[test]
     fn game_defaults_match_existing_presets() {
-        let sse = Settings::for_game(4);
+        let sse = Settings::for_game(Game::Sse);
         assert!(sse.compress);
         assert_eq!(sse.output_format.compressed, Format::BC7_UNorm);
         assert_eq!(
@@ -327,10 +325,19 @@ mod tests {
             ]
         );
 
-        let tes3 = Settings::for_game(0);
+        for game in [Game::Fo4, Game::Starfield] {
+            let modern = Settings::for_game(game);
+            assert!(modern.compress);
+            assert_eq!(modern.output_format.compressed, Format::BC7_UNorm);
+        }
+
+        let tes3 = Settings::for_game(Game::Tes3);
         assert!(!tes3.compress);
         assert_eq!(tes3.output_format.compressed, Format::BC3_UNorm);
-        assert_eq!(Settings::for_game(7).game, 0);
+
+        let custom = Settings::for_game(Game::Custom);
+        assert!(!custom.compress);
+        assert_eq!(custom.game, Game::Custom);
     }
 
     #[test]

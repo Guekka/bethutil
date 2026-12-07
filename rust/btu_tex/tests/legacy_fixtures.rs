@@ -11,7 +11,7 @@ use bethutil_tex::{
     optimize::{ResizeSpec, Settings},
     optimize_texture,
     texture::mse,
-    Texture, TextureError,
+    Game, Texture, TextureError,
 };
 
 fn fixture_root() -> Option<PathBuf> {
@@ -203,7 +203,7 @@ fn legacy_optimize_pipeline_output_remains_compatible() {
         input_root.display()
     );
 
-    let mut settings = Settings::for_game(4);
+    let mut settings = Settings::for_game(Game::Sse);
     settings.output_format = BestFormatFor {
         uncompressed: Format::B8G8R8A8_UNorm,
         uncompressed_without_alpha: Format::R8G8B8A8_UNorm,
