@@ -7,7 +7,7 @@ use fast_image_resize::{
 };
 use image_dds::{
     ddsfile::{
-        AlphaMode, Caps2, D3D10ResourceDimension, D3DFormat, Dds, FourCC, HeaderFlags,
+        AlphaMode, Caps2, D3D10ResourceDimension, D3DFormat, DataFormat, Dds, FourCC, HeaderFlags,
         NewD3dParams, NewDxgiParams, PixelFormat, PixelFormatFlags,
     },
     ImageFormat, Surface,
@@ -744,52 +744,33 @@ fn legacy_luminance_as_dxgi(dds: &Dds) -> Option<Format> {
 }
 
 fn image_data_size(format: ImageFormat, width: u32, height: u32, depth: u32) -> Option<usize> {
-    use ImageFormat as F;
-    let (block_width, block_height, block_depth, block_bytes) = match format {
-        F::BC1RgbaUnorm | F::BC1RgbaUnormSrgb | F::BC4RUnorm | F::BC4RSnorm => (4, 4, 1, 8),
-        F::BC3RgbaUnorm
-        | F::BC3RgbaUnormSrgb
-        | F::BC5RgUnorm
-        | F::BC5RgSnorm
-        | F::BC7RgbaUnorm
-        | F::BC7RgbaUnormSrgb => (4, 4, 1, 16),
-        _ => (1, 1, 1, format_bytes_per_pixel(format)?),
-    };
-    let blocks_wide = width.div_ceil(block_width) as usize;
-    let blocks_high = height.div_ceil(block_height) as usize;
-    let blocks_deep = depth.div_ceil(block_depth) as usize;
-    blocks_wide
-        .checked_mul(blocks_high)?
-        .checked_mul(blocks_deep)?
-        .checked_mul(block_bytes)
-}
+    let depth = depth as usize;
+    let height = height as usize;
+    let width = width as usize;
 
-fn format_bytes_per_pixel(format: ImageFormat) -> Option<usize> {
-    use ImageFormat as F;
-    Some(match format {
-        F::R8Unorm | F::R8Snorm => 1,
-        F::Rg8Unorm
-        | F::Rg8Snorm
-        | F::R16Unorm
-        | F::R16Snorm
-        | F::R16Float
-        | F::Bgra4Unorm
-        | F::Bgr5A1Unorm => 2,
-        F::Rgba8Unorm
-        | F::Rgba8UnormSrgb
-        | F::Rgba8Snorm
-        | F::Bgra8Unorm
-        | F::Bgra8UnormSrgb
-        | F::R32Float
-        | F::Rg16Unorm
-        | F::Rg16Snorm
-        | F::Rg16Float => 4,
-        F::Rgba16Float | F::Rgba16Unorm | F::Rgba16Snorm | F::Rg32Float => 8,
-        F::Rgba32Float => 16,
-        F::Rgb32Float => 12,
-        F::Bgr8Unorm => 3,
-        _ => return None,
-    })
+    if format == ImageFormat::Bgr8Unorm {
+        return width
+            .checked_mul(3)?
+            .checked_mul(height)?
+            .checked_mul(depth);
+    }
+
+    let format = format_from_image_format(format)?;
+    if let Some(block_size) = format.get_block_size() {
+        return width
+            .div_ceil(4)
+            .max(1)
+            .checked_mul(height.div_ceil(4).max(1))?
+            .checked_mul(depth)?
+            .checked_mul(block_size as usize);
+    }
+
+    let row_bits = width.checked_mul(usize::from(format.get_bits_per_pixel()?))?;
+    row_bits
+        .checked_add(7)?
+        .checked_div(8)?
+        .checked_mul(height)?
+        .checked_mul(depth)
 }
 
 fn resize_image(
@@ -994,6 +975,21 @@ pub fn mse(lhs: &Texture, rhs: &Texture) -> Result<f32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn image_data_size_uses_dxgi_format_metadata() {
+        assert_eq!(image_data_size(ImageFormat::Rgba8Unorm, 3, 2, 1), Some(24));
+        assert_eq!(
+            image_data_size(ImageFormat::BC1RgbaUnorm, 5, 7, 1),
+            Some(32)
+        );
+        assert_eq!(image_data_size(ImageFormat::BC5RgUnorm, 5, 7, 2), Some(128));
+        assert_eq!(image_data_size(ImageFormat::Bgr8Unorm, 3, 2, 1), Some(18));
+        assert_eq!(
+            image_data_size(ImageFormat::Rgba8Unorm, u32::MAX, u32::MAX, u32::MAX),
+            None
+        );
+    }
 
     #[test]
     fn new_compressed_bc1_and_bc3_use_legacy_fourccs() {

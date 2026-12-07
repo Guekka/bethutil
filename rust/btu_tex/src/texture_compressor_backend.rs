@@ -159,5 +159,4 @@ mod tests {
 
         assert!(alpha_error < (16 * 16 * 255 * 255) / 8);
     }
-
 }
