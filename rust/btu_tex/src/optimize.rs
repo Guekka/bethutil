@@ -226,7 +226,7 @@ fn best_output_format(
         // Tangent-space normals need two high quality channels. Preserve BC7
         // when alpha contains data (commonly a specular mask in Bethesda DDSes).
         Some(TextureType::Normal) if opaque_alpha && can_encode_bc5_normal(current_format) => {
-            Format::Bc5Unorm as i32
+            Format::BC5_UNorm
         }
         // These roles can be scalar masks or height maps. Use BC4 only when
         // the source is explicitly single-channel; packed RGB/RGBA maps stay
@@ -237,33 +237,30 @@ fn best_output_format(
             | TextureType::Glow
             | TextureType::Backlight
             | TextureType::EnvironmentMask,
-        ) if is_single_channel_unorm(current_format) => Format::Bc4Unorm as i32,
+        ) if is_single_channel_unorm(current_format) => Format::BC4_UNorm,
         // Diffuse and cubemap textures keep BC7; model-space normals also
         // retain all three direction channels.
         _ => best_format,
     }
 }
 
-fn can_encode_bc5_normal(current_format: i32) -> bool {
+fn can_encode_bc5_normal(current_format: Format) -> bool {
     matches!(
-        Format::from_raw(current_format),
-        Format::Rg8Unorm
-            | Format::R16G16Unorm
-            | Format::R16G16B16A16Unorm
-            | Format::Rgba8Unorm
-            | Format::Bc1Unorm
-            | Format::Bc3Unorm
-            | Format::Bc5Unorm
-            | Format::Bgra8Unorm
-            | Format::Bc7Unorm
+        current_format,
+        Format::R8G8_UNorm
+            | Format::R16G16_UNorm
+            | Format::R16G16B16A16_UNorm
+            | Format::R8G8B8A8_UNorm
+            | Format::BC1_UNorm
+            | Format::BC3_UNorm
+            | Format::BC5_UNorm
+            | Format::B8G8R8A8_UNorm
+            | Format::BC7_UNorm
     )
 }
 
-fn is_single_channel_unorm(current_format: i32) -> bool {
-    matches!(
-        Format::from_raw(current_format),
-        Format::R8Unorm | Format::Bc4Unorm
-    )
+fn is_single_channel_unorm(current_format: Format) -> bool {
+    matches!(current_format, Format::R8_UNorm | Format::BC4_UNorm)
 }
 
 fn can_be_compressed(dim: Dimension) -> bool {
@@ -434,20 +431,20 @@ mod tests {
     fn role_aware_format_selection_uses_channel_efficient_game_formats() {
         let settings = Settings::for_game(4);
 
-        let mut normal = make_texture(8, 8, Format::Rgba8Unorm, 1, 1);
+        let mut normal = make_texture(8, 8, Format::R8G8B8A8_UNorm, 1, 1);
         for pixel in normal.data.chunks_exact_mut(4) {
             pixel[3] = 255;
         }
         let normal_steps = compute_texture_steps(&normal, b"textures/test/rock_n.dds", &settings);
-        assert_eq!(normal_steps.best_format, Format::Bc5Unorm as i32);
+        assert_eq!(normal_steps.best_format, Format::BC5_UNorm);
 
-        let scalar = make_texture(8, 8, Format::R8Unorm, 1, 1);
+        let scalar = make_texture(8, 8, Format::R8_UNorm, 1, 1);
         let scalar_steps = compute_texture_steps(&scalar, b"textures/test/rock_p.dds", &settings);
-        assert_eq!(scalar_steps.best_format, Format::Bc4Unorm as i32);
+        assert_eq!(scalar_steps.best_format, Format::BC4_UNorm);
 
-        let diffuse = make_texture(8, 8, Format::Rgba8Unorm, 1, 1);
+        let diffuse = make_texture(8, 8, Format::R8G8B8A8_UNorm, 1, 1);
         let diffuse_steps = compute_texture_steps(&diffuse, b"textures/test/rock_d.dds", &settings);
-        assert_eq!(diffuse_steps.best_format, Format::Bc7Unorm as i32);
+        assert_eq!(diffuse_steps.best_format, Format::BC7_UNorm);
 
         let cubemap = Texture::create(TextureInfo {
             width: 8,
@@ -455,13 +452,13 @@ mod tests {
             depth: 1,
             array_size: 1,
             mip_levels: 1,
-            format: Format::Rgba8Unorm as i32,
+            format: Format::R8G8B8A8_UNorm,
             is_cubemap: 1,
             ..TextureInfo::default()
         })
         .unwrap();
         let cube_steps = compute_texture_steps(&cubemap, b"textures/test/sky_e.dds", &settings);
-        assert_eq!(cube_steps.best_format, Format::Bc7Unorm as i32);
+        assert_eq!(cube_steps.best_format, Format::BC7_UNorm);
     }
 
     #[test]
