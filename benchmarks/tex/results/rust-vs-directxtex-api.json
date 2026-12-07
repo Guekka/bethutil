@@ -1,0 +1,373 @@
+{
+  "schema_version": 1,
+  "generated_at_utc": "2026-12-04T14:55:59.956888+00:00",
+  "host": {
+    "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.44",
+    "processor": "",
+    "logical_cpus": 24
+  },
+  "method": {
+    "baseline": "DirectXTex C++ backend, Release",
+    "candidate": "Rust backend behind the same C++ API, Release",
+    "runs": 7,
+    "warmups": 2,
+    "timed_scope": "load from in-memory DDS bytes, perform operation, serialize output DDS"
+  },
+  "workloads": {
+    "resize_r8_2048_to_1024": {
+      "operation": "resize",
+      "input": "height-r8-2048.dds",
+      "median_seconds": {
+        "directxtex": 0.0037531,
+        "rust": 0.00316365
+      },
+      "rust_speedup": 1.186,
+      "rust_percent_change": -15.71,
+      "outputs": {
+        "directxtex": {
+          "width": 1024,
+          "height": 1024,
+          "depth": 1,
+          "mip_levels": 1,
+          "pixel_format_flags": 131072,
+          "fourcc": "",
+          "header_bytes": 128,
+          "payload_bytes": 1048576,
+          "file_bytes": 1048704,
+          "payload_sha256": "c435acf7c5e76ff8b58573d4f2a9cd987950f79adcd61db59a2228c8898e634d",
+          "array_size": 1,
+          "measurement": {
+            "runs": 7,
+            "warmups": 2,
+            "output_bytes": 1048704
+          }
+        },
+        "rust": {
+          "width": 1024,
+          "height": 1024,
+          "depth": 1,
+          "mip_levels": 1,
+          "pixel_format_flags": 131072,
+          "fourcc": "",
+          "header_bytes": 128,
+          "payload_bytes": 1048576,
+          "file_bytes": 1048704,
+          "payload_sha256": "c5a3f890250b70a22fe522dfde8b0a320721256dc708311c855d583a6f03b0e9",
+          "array_size": 1,
+          "measurement": {
+            "runs": 7,
+            "warmups": 2,
+            "output_bytes": 1048704
+          }
+        }
+      },
+      "compatibility": {
+        "header_bytes_identical": true,
+        "payload_bytes_identical": false,
+        "uncompressed_payload_error": {
+          "mse": 0.375064,
+          "psnr_db": 52.3898
+        }
+      }
+    },
+    "mip_chain_r8_2048": {
+      "operation": "mipmaps",
+      "input": "height-r8-2048.dds",
+      "median_seconds": {
+        "rust": 0.00598102,
+        "directxtex": 0.00587692
+      },
+      "rust_speedup": 0.983,
+      "rust_percent_change": 1.77,
+      "outputs": {
+        "rust": {
+          "width": 2048,
+          "height": 2048,
+          "depth": 1,
+          "mip_levels": 12,
+          "pixel_format_flags": 131072,
+          "fourcc": "",
+          "header_bytes": 128,
+          "payload_bytes": 5592405,
+          "file_bytes": 5592533,
+          "payload_sha256": "43edf8b638ffda9cb21b720834daef6e328c58b3e18b2bc17adfe5331d9c016c",
+          "array_size": 1,
+          "measurement": {
+            "runs": 7,
+            "warmups": 2,
+            "output_bytes": 5592533
+          }
+        },
+        "directxtex": {
+          "width": 2048,
+          "height": 2048,
+          "depth": 1,
+          "mip_levels": 12,
+          "pixel_format_flags": 131072,
+          "fourcc": "",
+          "header_bytes": 128,
+          "payload_bytes": 5592405,
+          "file_bytes": 5592533,
+          "payload_sha256": "d9beddc2e355a6b215e1e98e55d76f285776db36b7176a89468ab241d49ca106",
+          "array_size": 1,
+          "measurement": {
+            "runs": 7,
+            "warmups": 2,
+            "output_bytes": 5592533
+          }
+        }
+      },
+      "compatibility": {
+        "header_bytes_identical": true,
+        "payload_bytes_identical": false,
+        "uncompressed_payload_error": {
+          "mse": 0.136599,
+          "psnr_db": 56.7763
+        }
+      }
+    },
+    "encode_bc4_r8_2048": {
+      "operation": "bc4",
+      "input": "height-r8-2048.dds",
+      "median_seconds": {
+        "directxtex": 0.0131864,
+        "rust": 0.00283901
+      },
+      "rust_speedup": 4.645,
+      "rust_percent_change": -78.47,
+      "outputs": {
+        "directxtex": {
+          "width": 2048,
+          "height": 2048,
+          "depth": 1,
+          "mip_levels": 1,
+          "pixel_format_flags": 4,
+          "fourcc": "BC4U",
+          "header_bytes": 128,
+          "payload_bytes": 2097152,
+          "file_bytes": 2097280,
+          "payload_sha256": "cdca592eaf84640d868f3c69d8f6b86aa3750b13adb15455095ee1adba41ae5d",
+          "array_size": 1,
+          "measurement": {
+            "runs": 7,
+            "warmups": 2,
+            "output_bytes": 2097280
+          }
+        },
+        "rust": {
+          "width": 2048,
+          "height": 2048,
+          "depth": 1,
+          "mip_levels": 1,
+          "pixel_format_flags": 4,
+          "fourcc": "BC4U",
+          "header_bytes": 128,
+          "payload_bytes": 2097152,
+          "file_bytes": 2097280,
+          "payload_sha256": "0bdb8b588af9f597a797bc85d8bad8eb7c714d0c12d43346431a70d8b7a7d6bc",
+          "array_size": 1,
+          "measurement": {
+            "runs": 7,
+            "warmups": 2,
+            "output_bytes": 2097280
+          }
+        }
+      },
+      "compatibility": {
+        "header_bytes_identical": true,
+        "payload_bytes_identical": false,
+        "uncompressed_payload_error": null
+      },
+      "decoder_cross_checks": {
+        "directxtex_reads_rust_output": true,
+        "rust_reads_directxtex_output": true,
+        "quality_vs_source": {
+          "directxtex": {
+            "directxtex": {
+              "mse": 67.533382,
+              "psnr_db": 29.8356
+            },
+            "rust": {
+              "mse": 67.533382,
+              "psnr_db": 29.8356
+            }
+          },
+          "rust": {
+            "directxtex": {
+              "mse": 76.52345,
+              "psnr_db": 29.2929
+            },
+            "rust": {
+              "mse": 76.52345,
+              "psnr_db": 29.2929
+            }
+          }
+        },
+        "decoded_pixels_match_between_backends": {
+          "directxtex": true,
+          "rust": true
+        },
+        "decoded_output_formats": {
+          "directxtex": {
+            "directxtex": "",
+            "rust": ""
+          },
+          "rust": {
+            "directxtex": "",
+            "rust": ""
+          }
+        }
+      }
+    },
+    "encode_bc7_rgba8_1024": {
+      "operation": "bc7",
+      "input": "color-rgba8-1024.dds",
+      "median_seconds": {
+        "rust": 0.0584043,
+        "directxtex": 0.17286
+      },
+      "rust_speedup": 2.96,
+      "rust_percent_change": -66.21,
+      "outputs": {
+        "rust": {
+          "width": 1024,
+          "height": 1024,
+          "depth": 1,
+          "mip_levels": 1,
+          "pixel_format_flags": 4,
+          "fourcc": "DX10",
+          "header_bytes": 148,
+          "payload_bytes": 1048576,
+          "file_bytes": 1048724,
+          "payload_sha256": "373e34ec5d9884bd94d56180b0c016c94fa4d7d5ea8fc28c60b9963e1821f376",
+          "dxgi_format": 98,
+          "array_size": 1,
+          "alpha_mode": 0,
+          "measurement": {
+            "runs": 7,
+            "warmups": 2,
+            "output_bytes": 1048724
+          }
+        },
+        "directxtex": {
+          "width": 1024,
+          "height": 1024,
+          "depth": 1,
+          "mip_levels": 1,
+          "pixel_format_flags": 4,
+          "fourcc": "DX10",
+          "header_bytes": 148,
+          "payload_bytes": 1048576,
+          "file_bytes": 1048724,
+          "payload_sha256": "7092a9df0a9f0f7bf74f3e7ac29c53b5f004cfcdc42bc2c7cb806360a7b69f2d",
+          "dxgi_format": 98,
+          "array_size": 1,
+          "alpha_mode": 0,
+          "measurement": {
+            "runs": 7,
+            "warmups": 2,
+            "output_bytes": 1048724
+          }
+        }
+      },
+      "compatibility": {
+        "header_bytes_identical": true,
+        "payload_bytes_identical": false,
+        "uncompressed_payload_error": null
+      },
+      "decoder_cross_checks": {
+        "directxtex_reads_rust_output": true,
+        "rust_reads_directxtex_output": true,
+        "quality_vs_source": {
+          "directxtex": {
+            "directxtex": {
+              "mse": 3054.986769,
+              "psnr_db": 13.2807
+            },
+            "rust": {
+              "mse": 3054.986769,
+              "psnr_db": 13.2807
+            }
+          },
+          "rust": {
+            "directxtex": {
+              "mse": 2055.651241,
+              "psnr_db": 15.0013
+            },
+            "rust": {
+              "mse": 2055.651241,
+              "psnr_db": 15.0013
+            }
+          }
+        },
+        "decoded_pixels_match_between_backends": {
+          "directxtex": true,
+          "rust": true
+        },
+        "decoded_output_formats": {
+          "directxtex": {
+            "directxtex": "",
+            "rust": ""
+          },
+          "rust": {
+            "directxtex": "",
+            "rust": ""
+          }
+        }
+      }
+    },
+    "decompress_bc7_256": {
+      "operation": "decompress",
+      "input": "color-bc7-256.dds",
+      "median_seconds": {
+        "directxtex": 0.000652195,
+        "rust": 0.000487178
+      },
+      "rust_speedup": 1.339,
+      "rust_percent_change": -25.3,
+      "outputs": {
+        "directxtex": {
+          "width": 256,
+          "height": 256,
+          "depth": 1,
+          "mip_levels": 1,
+          "pixel_format_flags": 65,
+          "fourcc": "",
+          "header_bytes": 128,
+          "payload_bytes": 262144,
+          "file_bytes": 262272,
+          "payload_sha256": "5c6a16e1ba1dee4ed803dc4ecf11d4fb9e35c2fcdfed248ecfcbae13d11a1c87",
+          "array_size": 1,
+          "measurement": {
+            "runs": 7,
+            "warmups": 2,
+            "output_bytes": 262272
+          }
+        },
+        "rust": {
+          "width": 256,
+          "height": 256,
+          "depth": 1,
+          "mip_levels": 1,
+          "pixel_format_flags": 65,
+          "fourcc": "",
+          "header_bytes": 128,
+          "payload_bytes": 262144,
+          "file_bytes": 262272,
+          "payload_sha256": "5c6a16e1ba1dee4ed803dc4ecf11d4fb9e35c2fcdfed248ecfcbae13d11a1c87",
+          "array_size": 1,
+          "measurement": {
+            "runs": 7,
+            "warmups": 2,
+            "output_bytes": 262272
+          }
+        }
+      },
+      "compatibility": {
+        "header_bytes_identical": true,
+        "payload_bytes_identical": true,
+        "uncompressed_payload_error": null
+      }
+    }
+  }
+}
