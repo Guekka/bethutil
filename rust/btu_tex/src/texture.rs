@@ -594,16 +594,6 @@ impl Texture {
                 return Ok(());
             }
         }
-        if self.format.is_bc6() {
-            self.data = f32_to_le_bytes(
-                self.as_surface()?
-                    .decode_layers_mipmaps_rgbaf32(0..self.layers, 0..mip_levels)?
-                    .data,
-            );
-            self.set_format(Format::R32G32B32A32Float);
-            self.mip_levels = mip_levels;
-            return Ok(());
-        }
         self.decompress_rgba8_mips(mip_levels)
     }
 
