@@ -582,8 +582,8 @@ impl Texture {
         // Avoid expanding 2D BC4/BC5 blocks to RGBA when only their data channels are needed.
         if self.depth == 1 {
             let target = match self.format {
-                Format::Bc4Unorm => Some((Format::R8Unorm, 1)),
-                Format::Bc5Unorm => Some((Format::Rg8Unorm, 2)),
+                Format::BC4_UNorm => Some((Format::R8_UNorm, 1)),
+                Format::BC5_UNorm => Some((Format::R8G8_UNorm, 2)),
                 _ => None,
             };
             if let Some((target_format, channels)) = target {
@@ -745,7 +745,7 @@ impl Texture {
 
         let pixel_type = self.pixel_type().ok_or(TextureError::BadInput)?;
         let mip_levels = mip_count(self.width.max(self.height));
-        let image_format = self.format.image_format().ok_or(TextureError::BadInput)?;
+        let image_format = image_format(self.format).ok_or(TextureError::BadInput)?;
         let mut mip_sizes = Vec::with_capacity(mip_levels as usize);
         let mut layer_size = 0usize;
         let mut width = self.width;
@@ -843,11 +843,11 @@ impl Texture {
 
 fn decode_bc45_mips(source: &Texture, mip_levels: u32, channels: usize) -> Result<Vec<u8>> {
     let target_format = match channels {
-        1 => Format::R8Unorm,
-        2 => Format::Rg8Unorm,
+        1 => Format::R8_UNorm,
+        2 => Format::R8G8_UNorm,
         _ => return Err(TextureError::BadInput),
     };
-    let target_image_format = target_format.image_format().ok_or(TextureError::BadInput)?;
+    let target_image_format = image_format(target_format).ok_or(TextureError::BadInput)?;
 
     let mut output_len = 0usize;
     for _layer in 0..source.layers {
@@ -1374,8 +1374,8 @@ mod tests {
     #[test]
     fn bc4_and_bc5_direct_decompression_matches_rgba_decoding() {
         for (source_format, target_format, channels) in [
-            (Format::R8Unorm, Format::Bc4Unorm, 1),
-            (Format::Rg8Unorm, Format::Bc5Unorm, 2),
+            (Format::R8_UNorm, Format::BC4_UNorm, 1),
+            (Format::R8G8_UNorm, Format::BC5_UNorm, 2),
         ] {
             let mut texture = Texture::create(TextureInfo {
                 width: 9,
@@ -1383,7 +1383,7 @@ mod tests {
                 depth: 1,
                 array_size: 2,
                 mip_levels: 3,
-                format: source_format as i32,
+                format: source_format,
                 ..TextureInfo::default()
             })
             .unwrap();
@@ -1707,7 +1707,7 @@ mod tests {
             depth: 1,
             array_size: 2,
             mip_levels: 1,
-            format: Format::Rgba8Unorm as i32,
+            format: Format::R8G8B8A8_UNorm,
             ..TextureInfo::default()
         })
         .unwrap();
@@ -1737,7 +1737,7 @@ mod tests {
             depth: 1,
             array_size: 1,
             mip_levels: 1,
-            format: Format::Rgba8Unorm as i32,
+            format: Format::R8G8B8A8_UNorm,
             ..TextureInfo::default()
         })
         .unwrap();
@@ -1751,7 +1751,7 @@ mod tests {
             depth: 1,
             array_size: 1,
             mip_levels: 1,
-            format: Format::Rgba8Unorm as i32,
+            format: Format::R8G8B8A8_UNorm,
             ..TextureInfo::default()
         })
         .unwrap();
@@ -1776,7 +1776,7 @@ mod tests {
                 depth: 1,
                 array_size: 1,
                 mip_levels: 1,
-                format: Format::Rgba8Unorm as i32,
+                format: Format::R8G8B8A8_UNorm,
                 ..TextureInfo::default()
             })
             .unwrap();

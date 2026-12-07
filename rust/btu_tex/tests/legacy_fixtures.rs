@@ -250,8 +250,8 @@ fn legacy_optimize_pipeline_output_remains_compatible() {
             // If resizing discards all source mips except mip zero, alpha confined to
             // lower source mips no longer requires BC7 in the rebuilt output.
             assert!(rebuilds_mips && source_top_mip_is_opaque && source_lower_mips_have_alpha);
-            assert_eq!(texture.info().format, Format::Bc1Unorm as i32);
-            assert_eq!(expected.info().format, Format::Bc7Unorm as i32);
+            assert_eq!(texture.info().format, Format::BC1_UNorm);
+            assert_eq!(expected.info().format, Format::BC7_UNorm);
             assert_same_layout_except_format(&texture, &expected);
         }
         let error = mse(&texture, &expected).expect("compare optimized texture");
