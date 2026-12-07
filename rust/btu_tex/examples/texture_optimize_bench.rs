@@ -11,7 +11,7 @@ use bethutil_tex::{
     format::dxgi_format_to_raw,
     formats::format_is_compressed,
     optimize::{OptimizationSteps, ResizeSpec, Settings},
-    optimize_texture, Texture, TextureError, TextureInfo,
+    optimize_texture, Game, Texture, TextureError, TextureInfo,
 };
 
 #[derive(Clone, Copy)]
@@ -125,7 +125,7 @@ fn run() -> Result<(), String> {
         return Err("runs must be greater than zero".to_owned());
     }
 
-    let mut settings = Settings::for_game(4);
+    let mut settings = Settings::for_game(Game::Sse);
     if args.len() == 6 {
         let width = args[4]
             .to_str()
