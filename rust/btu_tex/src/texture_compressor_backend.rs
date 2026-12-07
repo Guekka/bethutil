@@ -17,18 +17,8 @@ pub(crate) fn encode_texture(source: &Texture, target: Format) -> Result<Option<
         Format::BC4_UNorm => {
             encode_rgba8_texture(source, BlockFormat::Bc4, Effort::Quality, false)?
         }
-        Format::BC4_SNorm => {
-            let mut data = encode_rgba8_texture(source, BlockFormat::Bc4, Effort::Quality, false)?;
-            convert_bc45_endpoints_to_snorm(&mut data, 8);
-            data
-        }
         Format::BC5_UNorm => {
             encode_rgba8_texture(source, BlockFormat::Bc5, Effort::Quality, false)?
-        }
-        Format::BC5_SNorm => {
-            let mut data = encode_rgba8_texture(source, BlockFormat::Bc5, Effort::Quality, false)?;
-            convert_bc45_endpoints_to_snorm(&mut data, 16);
-            data
         }
         Format::BC7_UNorm | Format::BC7_UNorm_sRGB => {
             encode_rgba8_texture(source, BlockFormat::Bc7, Effort::Fast, false)?
@@ -109,17 +99,6 @@ fn plane_len(width: u32, height: u32, channels: usize) -> Result<usize> {
         .ok_or(TextureError::BadInput)
 }
 
-fn convert_bc45_endpoints_to_snorm(data: &mut [u8], block_size: usize) {
-    for block in data.chunks_exact_mut(block_size) {
-        for channel in block.chunks_exact_mut(8) {
-            for endpoint in &mut channel[..2] {
-                let normalized = f64::from(*endpoint) / 255.0 * 2.0 - 1.0;
-                *endpoint = (normalized * 127.0).round() as i8 as u8;
-            }
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -181,17 +160,4 @@ mod tests {
         assert!(alpha_error < (16 * 16 * 255 * 255) / 8);
     }
 
-    #[test]
-    fn bc4_and_bc5_snorm_outputs_decode_with_signed_channel_range() {
-        for format in [Format::BC4_SNorm, Format::BC5_SNorm] {
-            let mut texture = rgba_texture(|_, _| 255);
-            for pixel in texture.data.chunks_exact_mut(4) {
-                pixel[0] = 0;
-                pixel[1] = 128;
-            }
-            texture.convert(format).unwrap();
-            assert_eq!(texture.format, format);
-            assert_eq!(texture.mip_rgba8(0, 0).unwrap().len(), 16 * 16 * 4);
-        }
-    }
 }
