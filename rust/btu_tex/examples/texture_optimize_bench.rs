@@ -8,6 +8,7 @@ use std::{
 use bethutil_tex::{
     compute_texture_steps,
     dimension::Dimension,
+    format::dxgi_format_to_raw,
     formats::format_is_compressed,
     optimize::{OptimizationSteps, ResizeSpec, Settings},
     optimize_texture, Texture, TextureError, TextureInfo,
@@ -96,7 +97,10 @@ fn bool_json(value: bool) -> &'static str {
 fn info_json(info: TextureInfo) -> String {
     format!(
         "{{\"width\":{},\"height\":{},\"mip_levels\":{},\"format\":{}}}",
-        info.width, info.height, info.mip_levels, info.format
+        info.width,
+        info.height,
+        info.mip_levels,
+        dxgi_format_to_raw(info.format)
     )
 }
 
@@ -189,7 +193,7 @@ fn run() -> Result<(), String> {
         resize,
         bool_json(last.steps.add_transparent_alpha),
         bool_json(last.steps.mipmaps),
-        last.steps.best_format,
+        dxgi_format_to_raw(last.steps.best_format),
         bool_json(last.steps.convert),
         output_bytes
     );

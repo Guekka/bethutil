@@ -38,11 +38,11 @@ fn run_operation(operation: &str, input: &[u8]) -> Result<(Vec<u8>, Phases), Tex
         "decompress" => texture.decompress()?,
         "resize" => texture.resize((texture.width / 2).max(1), (texture.height / 2).max(1))?,
         "mipmaps" => texture.generate_mipmaps()?,
-        "bc1" => texture.convert(Format::Bc1Unorm)?,
-        "bc3" => texture.convert(Format::Bc3Unorm)?,
-        "bc4" => texture.convert(Format::Bc4Unorm)?,
-        "bc5" => texture.convert(Format::Bc5Unorm)?,
-        "bc7" => texture.convert(Format::Bc7Unorm)?,
+        "bc1" => texture.convert(Format::BC1_UNorm)?,
+        "bc3" => texture.convert(Format::BC3_UNorm)?,
+        "bc4" => texture.convert(Format::BC4_UNorm)?,
+        "bc5" => texture.convert(Format::BC5_UNorm)?,
+        "bc7" => texture.convert(Format::BC7_UNorm)?,
         _ => return Err(TextureError::BadInput),
     }
     phases.operation = started.elapsed().as_secs_f64();
