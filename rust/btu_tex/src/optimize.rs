@@ -238,7 +238,7 @@ fn role_format_depends_on_alpha(
     settings: &Settings,
 ) -> bool {
     matches!(texture_type, Some(TextureType::Normal))
-        && matches!(settings.game, 4..=6)
+        && matches!(settings.game, Game::Sse | Game::Fo4 | Game::Starfield)
         && (format_is_compressed(current_format) || (settings.compress && can_be_compressed(dim)))
         && dim.w >= 4
         && dim.h >= 4
@@ -537,7 +537,7 @@ mod tests {
             .chunks_exact(4)
             .all(|pixel| pixel[3] == 0));
 
-        let settings = Settings::for_game(4);
+        let settings = Settings::for_game(Game::Sse);
         let steps = compute_texture_steps(&regenerated, b"textures/test/rock_n.dds", &settings);
         assert!(steps.mipmaps);
         assert_eq!(steps.best_format, Format::BC5_UNorm);
@@ -546,7 +546,7 @@ mod tests {
         assert_eq!(regenerated.mip_levels, 3);
 
         let mut retained = make_bc7_texture();
-        let mut settings = Settings::for_game(4);
+        let mut settings = Settings::for_game(Game::Sse);
         settings.mipmaps = false;
         let steps = compute_texture_steps(&retained, b"textures/test/rock_n.dds", &settings);
         assert!(!steps.mipmaps);
@@ -558,7 +558,7 @@ mod tests {
 
     #[test]
     fn alpha_filter_is_scoped_to_straight_alpha_diffuse_and_skin_maps() {
-        let settings = Settings::for_game(4);
+        let settings = Settings::for_game(Game::Sse);
         let texture = make_texture(8, 8, Format::R8G8B8A8_UNorm, 1, 1);
 
         assert!(
@@ -620,7 +620,7 @@ mod tests {
             }
             texture
         };
-        let mut settings = Settings::for_game(4);
+        let mut settings = Settings::for_game(Game::Sse);
         settings.mipmaps = true;
         let mut filtered = make_leaf();
         let mut unfiltered = make_leaf();
