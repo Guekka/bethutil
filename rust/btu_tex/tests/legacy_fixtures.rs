@@ -222,9 +222,9 @@ fn legacy_optimize_pipeline_output_remains_compatible() {
     let mut settings = Settings::for_game(4);
     settings.output_format = BestFormatFor {
         uncompressed: Format::Bgra8Unorm as i32,
-        uncompressed_without_alpha: Format::Rgba8Unorm as i32,
+        uncompressed_opaque: Format::Rgba8Unorm as i32,
         compressed: Format::Bc7Unorm as i32,
-        compressed_without_alpha: Format::Bc1Unorm as i32,
+        compressed_opaque: Format::Bc1Unorm as i32,
     };
     settings.use_format_whitelist = true;
     settings.allowed_formats = vec![Format::Bc7Unorm as i32, Format::Rgba8Unorm as i32];

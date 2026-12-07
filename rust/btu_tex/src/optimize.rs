@@ -4,8 +4,8 @@ use crate::{
         Dimension, ResizeRatio,
     },
     formats::{
-        format_has_alpha, format_is_compressed, guess_best_format, guess_texture_type_from_path,
-        BestFormatFor, GuessBestFormatArgs, TextureType,
+        format_has_alpha, format_is_compressed, guess_texture_type_from_path, BestFormatFor,
+        TextureType,
     },
     Format, Texture, TextureError,
 };
@@ -51,9 +51,9 @@ impl Settings {
             allowed_formats: vec![77, 71, 28, 87, 88],
             output_format: BestFormatFor {
                 uncompressed: 87,
-                uncompressed_without_alpha: 28,
+                uncompressed_opaque: 28,
                 compressed: 77,
-                compressed_without_alpha: 71,
+                compressed_opaque: 71,
             },
             landscape_textures: Vec::new(),
         };
@@ -62,7 +62,7 @@ impl Settings {
             settings.compress = true;
             settings.allowed_formats = vec![98, 83, 77, 71, 28, 87, 88];
             settings.output_format.compressed = 98;
-            settings.output_format.compressed_without_alpha = 98;
+            settings.output_format.compressed_opaque = 98;
             settings.game = actual_game;
         }
 
@@ -186,9 +186,9 @@ fn output_format_depends_on_alpha(
     let compressed =
         format_is_compressed(current_format) || (settings.compress && can_be_compressed(dim));
     if compressed {
-        settings.output_format.compressed != settings.output_format.compressed_without_alpha
+        settings.output_format.compressed != settings.output_format.compressed_opaque
     } else {
-        settings.output_format.uncompressed != settings.output_format.uncompressed_without_alpha
+        settings.output_format.uncompressed != settings.output_format.uncompressed_opaque
     }
 }
 
@@ -214,21 +214,19 @@ fn best_output_format(
     texture_type: Option<TextureType>,
     force_alpha: bool,
 ) -> i32 {
-    let best_format = guess_best_format(
-        current_format,
-        settings.output_format,
-        GuessBestFormatArgs {
-            opaque_alpha,
-            allow_compressed: settings.compress && can_be_compressed(dim),
-            force_alpha,
-        },
-    );
+    let compressed_output = format_is_compressed(current_format)
+        || (settings.compress && can_be_compressed(dim));
+    let needs_alpha = !opaque_alpha || force_alpha;
+    let best_format = match (compressed_output, needs_alpha) {
+        (true, true) => settings.output_format.compressed,
+        (true, false) => settings.output_format.compressed_opaque,
+        (false, true) => settings.output_format.uncompressed,
+        (false, false) => settings.output_format.uncompressed_opaque,
+    };
 
     // Skyrim Special Edition, Fallout 4, and Starfield use Direct3D 11/12.
     // Keep the older Direct3D 9 profiles on their existing BC1/BC3 policy.
     let modern_game = matches!(settings.game, 4..=6);
-    let compressed_output =
-        format_is_compressed(current_format) || (settings.compress && can_be_compressed(dim));
     if !modern_game || !compressed_output || dim.w < 4 || dim.h < 4 || force_alpha {
         return best_format;
     }
@@ -367,9 +365,9 @@ mod tests {
         settings.use_format_whitelist = false;
         settings.output_format = BestFormatFor {
             uncompressed: Format::Rgba8Unorm as i32,
-            uncompressed_without_alpha: Format::Rgba8Unorm as i32,
+            uncompressed_opaque: Format::Rgba8Unorm as i32,
             compressed: Format::Bc7Unorm as i32,
-            compressed_without_alpha: Format::Bc5Unorm as i32,
+            compressed_opaque: Format::Bc5Unorm as i32,
         };
         settings
     }
@@ -379,7 +377,7 @@ mod tests {
         let sse = Settings::for_game(4);
         assert!(sse.compress);
         assert_eq!(sse.output_format.compressed, 98);
-        assert_eq!(sse.output_format.compressed_without_alpha, 98);
+        assert_eq!(sse.output_format.compressed_opaque, 98);
         assert_eq!(sse.allowed_formats, [98, 83, 77, 71, 28, 87, 88]);
 
         let tes3 = Settings::for_game(0);

@@ -17,17 +17,9 @@ pub enum TextureType {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct BestFormatFor {
     pub uncompressed: i32,
-    pub uncompressed_without_alpha: i32,
+    pub uncompressed_opaque: i32,
     pub compressed: i32,
-    pub compressed_without_alpha: i32,
-}
-
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default)]
-pub struct GuessBestFormatArgs {
-    pub opaque_alpha: bool,
-    pub allow_compressed: bool,
-    pub force_alpha: bool,
+    pub compressed_opaque: i32,
 }
 
 pub fn guess_texture_type(path: &[u8]) -> Option<TextureType> {
@@ -98,21 +90,6 @@ pub fn format_has_alpha(raw: i32) -> bool {
             | 70..=78
             | 97..=102
     )
-}
-
-pub fn guess_best_format(
-    current_format: i32,
-    formats: BestFormatFor,
-    guess: GuessBestFormatArgs,
-) -> i32 {
-    let compressed = guess.allow_compressed || format_is_compressed(current_format);
-    let alpha = !guess.opaque_alpha || guess.force_alpha;
-    match (compressed, alpha) {
-        (true, true) => formats.compressed,
-        (true, false) => formats.compressed_without_alpha,
-        (false, true) => formats.uncompressed,
-        (false, false) => formats.uncompressed_without_alpha,
-    }
 }
 
 #[cfg(test)]

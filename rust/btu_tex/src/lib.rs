@@ -6,7 +6,7 @@ pub mod texture;
 mod texture_compressor_backend;
 
 pub use format::Format;
-pub use formats::{BestFormatFor, GuessBestFormatArgs, TextureType};
+pub use formats::{BestFormatFor, TextureType};
 pub use optimize::{
     compute_texture_steps, optimize_texture, OptimizationSteps, ResizeSpec, Settings,
 };
