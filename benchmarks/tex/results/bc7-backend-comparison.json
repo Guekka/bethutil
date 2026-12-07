@@ -1,0 +1,3106 @@
+{
+  "schema_version": 1,
+  "generated_at_utc": "2026-12-04T21:59:18.343753+00:00",
+  "host": {
+    "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.44",
+    "architecture": "x86_64",
+    "processor": "AMD Ryzen AI 9 HX PRO 370 w/ Radeon 890M",
+    "available_threads": 24
+  },
+  "method": {
+    "build": "Release; bethutil-tex-rs default BC7 backend (texture-compressor Fast) vs Mipple BC7 backend",
+    "runs": 5,
+    "warmups": 1,
+    "rayon_threads": 24,
+    "efforts": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "mipple_gpu": "off",
+    "mipple_rdo": false,
+    "mipple_mips": false,
+    "quality_decoder": "bethutil-tex-rs default backend",
+    "timed_scope": "C++ API: in-memory DDS load, operation, and DDS serialization; process startup and file I/O excluded"
+  },
+  "workloads": {
+    "256-varying-alpha": {
+      "input": {
+        "width": 256,
+        "height": 256,
+        "mip_levels": 1,
+        "format": "rgba8",
+        "header_bytes": 148,
+        "payload_bytes": 262144,
+        "file_bytes": 262292,
+        "file_sha256": "acbe517304e6bc7667949787cf30f4f02a3b82a0e09e799f3999d78eb0fcea82",
+        "payload_sha256": "fbfe9c0b7a5213add772b0bd3448b570ba2ecdf810606bfc0b665fd9ad30855c",
+        "total_bc7_blocks": 4096,
+        "blocks_with_nonopaque_alpha": 4096,
+        "rgb_identical_between_alpha_variants": true
+      },
+      "roundtrip": {
+        "rust-default": {
+          "backend": "rust-default",
+          "operation": "roundtrip",
+          "runs": 5,
+          "warmups": 1,
+          "median_wall_seconds": 4.0069e-05,
+          "median_process_cpu_seconds": 4e-05,
+          "wall_samples_seconds": [
+            0.000158194,
+            4.0339e-05,
+            4.0069e-05,
+            3.8608e-05,
+            3.9128e-05
+          ],
+          "process_cpu_samples_seconds": [
+            0.000159,
+            4.1e-05,
+            4e-05,
+            3.9e-05,
+            4e-05
+          ],
+          "phase_median_seconds": {
+            "load": 1.5165e-05,
+            "operation": 6e-08,
+            "save": 2.4344e-05
+          },
+          "phase_samples_seconds": {
+            "load": [
+              1.6186e-05,
+              1.5495e-05,
+              1.5165e-05,
+              1.4955e-05,
+              1.4904e-05
+            ],
+            "operation": [
+              9e-08,
+              1.3e-07,
+              5e-08,
+              5e-08,
+              6e-08
+            ],
+            "save": [
+              0.000141398,
+              2.4344e-05,
+              2.4474e-05,
+              2.3213e-05,
+              2.3844e-05
+            ]
+          },
+          "mipple_profile_median_seconds": null,
+          "output_bytes": 262272
+        },
+        "mipple": {
+          "backend": "mipple",
+          "operation": "roundtrip",
+          "runs": 5,
+          "warmups": 1,
+          "median_wall_seconds": 3.9758e-05,
+          "median_process_cpu_seconds": 4e-05,
+          "wall_samples_seconds": [
+            0.000162729,
+            4.041e-05,
+            3.9758e-05,
+            3.8198e-05,
+            3.9369e-05
+          ],
+          "process_cpu_samples_seconds": [
+            0.000164,
+            4.1e-05,
+            4e-05,
+            3.9e-05,
+            3.9e-05
+          ],
+          "phase_median_seconds": {
+            "load": 1.5185e-05,
+            "operation": 6e-08,
+            "save": 2.4153e-05
+          },
+          "phase_samples_seconds": {
+            "load": [
+              1.6727e-05,
+              1.5665e-05,
+              1.5164e-05,
+              1.5155e-05,
+              1.5185e-05
+            ],
+            "operation": [
+              9e-08,
+              6e-08,
+              5e-08,
+              6e-08,
+              6e-08
+            ],
+            "save": [
+              0.000145182,
+              2.4233e-05,
+              2.4153e-05,
+              2.2642e-05,
+              2.3754e-05
+            ]
+          },
+          "mipple_profile_median_seconds": null,
+          "output_bytes": 262272
+        }
+      },
+      "mipple_by_effort": {
+        "6": {
+          "backend": "mipple",
+          "operation": "bc7",
+          "runs": 5,
+          "warmups": 1,
+          "median_wall_seconds": 0.084977621,
+          "median_process_cpu_seconds": 1.101313,
+          "wall_samples_seconds": [
+            0.087274528,
+            0.085265922,
+            0.083559899,
+            0.084977621,
+            0.083267722
+          ],
+          "process_cpu_samples_seconds": [
+            1.134282,
+            1.161364,
+            1.085421,
+            1.101313,
+            1.07655
+          ],
+          "phase_median_seconds": {
+            "load": 0.000113506,
+            "operation": 0.084828155,
+            "save": 1.9286e-05
+          },
+          "phase_samples_seconds": {
+            "load": [
+              7.7985e-05,
+              6.2184e-05,
+              0.000128043,
+              0.000124261,
+              0.000113506
+            ],
+            "operation": [
+              0.087177187,
+              0.085180146,
+              0.083404649,
+              0.084828155,
+              0.083139466
+            ],
+            "save": [
+              1.6252e-05,
+              1.9286e-05,
+              2.2951e-05,
+              2.167e-05,
+              1.3288e-05
+            ]
+          },
+          "mipple_profile_median_seconds": {
+            "source_extract": 0.000153387,
+            "surface_build": 2.2601e-05,
+            "pipeline_encode": 0.084400668,
+            "pipeline_base_encode": 0.084334608,
+            "output_append": 6.438e-06
+          },
+          "output_bytes": 65684,
+          "quality_vs_source": {
+            "exact": false,
+            "sample_count": 262144,
+            "max_abs_error": 6,
+            "rmse": 0.998780460585441,
+            "psnr_db": 48.141402857858765
+          }
+        },
+        "4": {
+          "backend": "mipple",
+          "operation": "bc7",
+          "runs": 5,
+          "warmups": 1,
+          "median_wall_seconds": 0.084714691,
+          "median_process_cpu_seconds": 1.099004,
+          "wall_samples_seconds": [
+            0.083784201,
+            0.082240006,
+            0.084812643,
+            0.084742263,
+            0.084714691
+          ],
+          "process_cpu_samples_seconds": [
+            1.099004,
+            1.086652,
+            1.103126,
+            1.084303,
+            1.10357
+          ],
+          "phase_median_seconds": {
+            "load": 5.2752e-05,
+            "operation": 0.084637431,
+            "save": 1.4562e-05
+          },
+          "phase_samples_seconds": {
+            "load": [
+              6.1054e-05,
+              5.2752e-05,
+              4.5391e-05,
+              5.7259e-05,
+              5.1971e-05
+            ],
+            "operation": [
+              0.083705358,
+              0.082170879,
+              0.084750756,
+              0.084668809,
+              0.084637431
+            ],
+            "save": [
+              1.4562e-05,
+              1.4973e-05,
+              1.4222e-05,
+              1.3561e-05,
+              2.0832e-05
+            ]
+          },
+          "mipple_profile_median_seconds": {
+            "source_extract": 0.000106125,
+            "surface_build": 1.5934e-05,
+            "pipeline_encode": 0.084415136,
+            "pipeline_base_encode": 0.084371889,
+            "output_append": 4.717e-06
+          },
+          "output_bytes": 65684,
+          "quality_vs_source": {
+            "exact": false,
+            "sample_count": 262144,
+            "max_abs_error": 6,
+            "rmse": 0.998780460585441,
+            "psnr_db": 48.141402857858765
+          }
+        },
+        "3": {
+          "backend": "mipple",
+          "operation": "bc7",
+          "runs": 5,
+          "warmups": 1,
+          "median_wall_seconds": 0.088405296,
+          "median_process_cpu_seconds": 1.182033,
+          "wall_samples_seconds": [
+            0.088405296,
+            0.088298999,
+            0.087313454,
+            0.092924265,
+            0.093839872
+          ],
+          "process_cpu_samples_seconds": [
+            1.183287,
+            1.177834,
+            1.114823,
+            1.206034,
+            1.182033
+          ],
+          "phase_median_seconds": {
+            "load": 6.8564e-05,
+            "operation": 0.08831147,
+            "save": 1.9022e-05
+          },
+          "phase_samples_seconds": {
+            "load": [
+              7.3372e-05,
+              7.0608e-05,
+              6.6691e-05,
+              6.8564e-05,
+              6.7553e-05
+            ],
+            "operation": [
+              0.08831147,
+              0.088204551,
+              0.087224055,
+              0.092833905,
+              0.09374276
+            ],
+            "save": [
+              1.6968e-05,
+              2.0415e-05,
+              1.9022e-05,
+              1.828e-05,
+              2.424e-05
+            ]
+          },
+          "mipple_profile_median_seconds": {
+            "source_extract": 0.000151082,
+            "surface_build": 2.2607e-05,
+            "pipeline_encode": 0.088037573,
+            "pipeline_base_encode": 0.087986597,
+            "output_append": 5.8e-06
+          },
+          "output_bytes": 65684,
+          "quality_vs_source": {
+            "exact": false,
+            "sample_count": 262144,
+            "max_abs_error": 6,
+            "rmse": 0.998780460585441,
+            "psnr_db": 48.141402857858765
+          }
+        },
+        "5": {
+          "backend": "mipple",
+          "operation": "bc7",
+          "runs": 5,
+          "warmups": 1,
+          "median_wall_seconds": 0.085502615,
+          "median_process_cpu_seconds": 1.140209,
+          "wall_samples_seconds": [
+            0.085051821,
+            0.087904119,
+            0.089359949,
+            0.085502615,
+            0.084666684
+          ],
+          "process_cpu_samples_seconds": [
+            1.168663,
+            1.122804,
+            1.18664,
+            1.140209,
+            1.117278
+          ],
+          "phase_median_seconds": {
+            "load": 9.2875e-05,
+            "operation": 0.085391379,
+            "save": 1.6728e-05
+          },
+          "phase_samples_seconds": {
+            "load": [
+              6.4568e-05,
+              6.7552e-05,
+              0.000225236,
+              9.2875e-05,
+              9.7113e-05
+            ],
+            "operation": [
+              0.084966749,
+              0.087792283,
+              0.089106966,
+              0.085391379,
+              0.084549106
+            ],
+            "save": [
+              1.6728e-05,
+              3.7712e-05,
+              2.3068e-05,
+              1.6628e-05,
+              1.6728e-05
+            ]
+          },
+          "mipple_profile_median_seconds": {
+            "source_extract": 0.000163144,
+            "surface_build": 2.2618e-05,
+            "pipeline_encode": 0.085020559,
+            "pipeline_base_encode": 0.084984409,
+            "output_append": 6.16e-06
+          },
+          "output_bytes": 65684,
+          "quality_vs_source": {
+            "exact": false,
+            "sample_count": 262144,
+            "max_abs_error": 6,
+            "rmse": 0.998780460585441,
+            "psnr_db": 48.141402857858765
+          }
+        },
+        "0": {
+          "backend": "mipple",
+          "operation": "bc7",
+          "runs": 5,
+          "warmups": 1,
+          "median_wall_seconds": 0.000847654,
+          "median_process_cpu_seconds": 0.008158,
+          "wall_samples_seconds": [
+            0.001090071,
+            0.000847654,
+            0.000743859,
+            0.000944867,
+            0.000774781
+          ],
+          "process_cpu_samples_seconds": [
+            0.008611,
+            0.008472,
+            0.007767,
+            0.008158,
+            0.007761
+          ],
+          "phase_median_seconds": {
+            "load": 4.2291e-05,
+            "operation": 0.00079163,
+            "save": 1.2631e-05
+          },
+          "phase_samples_seconds": {
+            "load": [
+              5.6094e-05,
+              4.2291e-05,
+              3.1402e-05,
+              4.0118e-05,
+              6.3577e-05
+            ],
+            "operation": [
+              0.001022317,
+              0.00079163,
+              0.000699034,
+              0.000884405,
+              0.000696049
+            ],
+            "save": [
+              1.0467e-05,
+              1.3272e-05,
+              1.2361e-05,
+              1.7289e-05,
+              1.2631e-05
+            ]
+          },
+          "mipple_profile_median_seconds": {
+            "source_extract": 0.000135958,
+            "surface_build": 2.2338e-05,
+            "pipeline_encode": 0.000607911,
+            "pipeline_base_encode": 0.00059507,
+            "output_append": 2.845e-06
+          },
+          "output_bytes": 65684,
+          "quality_vs_source": {
+            "exact": false,
+            "sample_count": 262144,
+            "max_abs_error": 7,
+            "rmse": 1.2696559433955363,
+            "psnr_db": 46.05708260890535
+          }
+        },
+        "7": {
+          "backend": "mipple",
+          "operation": "bc7",
+          "runs": 5,
+          "warmups": 1,
+          "median_wall_seconds": 0.087934259,
+          "median_process_cpu_seconds": 1.115886,
+          "wall_samples_seconds": [
+            0.085032474,
+            0.093463393,
+            0.087934259,
+            0.089813104,
+            0.086248349
+          ],
+          "process_cpu_samples_seconds": [
+            1.136413,
+            1.105906,
+            1.186906,
+            1.115886,
+            1.10755
+          ],
+          "phase_median_seconds": {
+            "load": 6.0893e-05,
+            "operation": 0.087814687,
+            "save": 1.9844e-05
+          },
+          "phase_samples_seconds": {
+            "load": [
+              5.7708e-05,
+              6.0893e-05,
+              9.463e-05,
+              6.2135e-05,
+              5.7758e-05
+            ],
+            "operation": [
+              0.084955113,
+              0.093370717,
+              0.087814687,
+              0.089730284,
+              0.086167422
+            ],
+            "save": [
+              1.6568e-05,
+              2.7416e-05,
+              2.1637e-05,
+              1.774e-05,
+              1.9844e-05
+            ]
+          },
+          "mipple_profile_median_seconds": {
+            "source_extract": 0.000105789,
+            "surface_build": 1.5085e-05,
+            "pipeline_encode": 0.087552573,
+            "pipeline_base_encode": 0.087515751,
+            "output_append": 5.909e-06
+          },
+          "output_bytes": 65684,
+          "quality_vs_source": {
+            "exact": false,
+            "sample_count": 262144,
+            "max_abs_error": 6,
+            "rmse": 0.998780460585441,
+            "psnr_db": 48.141402857858765
+          }
+        },
+        "8": {
+          "backend": "mipple",
+          "operation": "bc7",
+          "runs": 5,
+          "warmups": 1,
+          "median_wall_seconds": 0.090400397,
+          "median_process_cpu_seconds": 1.126054,
+          "wall_samples_seconds": [
+            0.090400397,
+            0.090748306,
+            0.075257216,
+            0.092878446,
+            0.089833688
+          ],
+          "process_cpu_samples_seconds": [
+            1.150825,
+            1.126054,
+            1.106732,
+            1.171811,
+            1.119343
+          ],
+          "phase_median_seconds": {
+            "load": 0.000102244,
+            "operation": 0.090305977,
+            "save": 2.344e-05
+          },
+          "phase_samples_seconds": {
+            "load": [
+              7.5127e-05,
+              7.2092e-05,
+              0.000201713,
+              0.000102244,
+              0.000166613
+            ],
+            "operation": [
+              0.090305977,
+              0.090637919,
+              0.075029228,
+              0.092741433,
+              0.089639018
+            ],
+            "save": [
+              1.6128e-05,
+              3.3477e-05,
+              2.2168e-05,
+              3.1303e-05,
+              2.344e-05
+            ]
+          },
+          "mipple_profile_median_seconds": {
+            "source_extract": 0.000161844,
+            "surface_build": 2.2598e-05,
+            "pipeline_encode": 0.090044586,
+            "pipeline_base_encode": 0.089994591,
+            "output_append": 6.281e-06
+          },
+          "output_bytes": 65684,
+          "quality_vs_source": {
+            "exact": false,
+            "sample_count": 262144,
+            "max_abs_error": 6,
+            "rmse": 0.998780460585441,
+            "psnr_db": 48.141402857858765
+          }
+        },
+        "2": {
+          "backend": "mipple",
+          "operation": "bc7",
+          "runs": 5,
+          "warmups": 1,
+          "median_wall_seconds": 0.04116783,
+          "median_process_cpu_seconds": 0.51915,
+          "wall_samples_seconds": [
+            0.044813103,
+            0.042091488,
+            0.039626258,
+            0.04116783,
+            0.04023208
+          ],
+          "process_cpu_samples_seconds": [
+            0.530175,
+            0.527208,
+            0.512113,
+            0.51915,
+            0.50969
+          ],
+          "phase_median_seconds": {
+            "load": 6.4788e-05,
+            "operation": 0.041081072,
+            "save": 1.8213e-05
+          },
+          "phase_samples_seconds": {
+            "load": [
+              6.641e-05,
+              5.2726e-05,
+              5.7244e-05,
+              6.4788e-05,
+              0.000100663
+            ],
+            "operation": [
+              0.04472883,
+              0.04201542,
+              0.039546954,
+              0.041081072,
+              0.040109717
+            ],
+            "save": [
+              1.5919e-05,
+              1.9876e-05,
+              1.8213e-05,
+              1.9555e-05,
+              1.7482e-05
+            ]
+          },
+          "mipple_profile_median_seconds": {
+            "source_extract": 0.000148039,
+            "surface_build": 2.2551e-05,
+            "pipeline_encode": 0.040848569,
+            "pipeline_base_encode": 0.04079909,
+            "output_append": 4.909e-06
+          },
+          "output_bytes": 65684,
+          "quality_vs_source": {
+            "exact": false,
+            "sample_count": 262144,
+            "max_abs_error": 6,
+            "rmse": 0.9988339301258758,
+            "psnr_db": 48.140937872694984
+          }
+        },
+        "1": {
+          "backend": "mipple",
+          "operation": "bc7",
+          "runs": 5,
+          "warmups": 1,
+          "median_wall_seconds": 0.016740006,
+          "median_process_cpu_seconds": 0.203753,
+          "wall_samples_seconds": [
+            0.016740006,
+            0.018022867,
+            0.017501198,
+            0.015281676,
+            0.016436855
+          ],
+          "process_cpu_samples_seconds": [
+            0.209484,
+            0.22815,
+            0.203753,
+            0.191381,
+            0.189107
+          ],
+          "phase_median_seconds": {
+            "load": 5.7544e-05,
+            "operation": 0.016659108,
+            "save": 1.7281e-05
+          },
+          "phase_samples_seconds": {
+            "load": [
+              6.7794e-05,
+              5.0903e-05,
+              5.7544e-05,
+              5.2545e-05,
+              8.806e-05
+            ],
+            "operation": [
+              0.016659108,
+              0.017951968,
+              0.017425632,
+              0.01520633,
+              0.016319561
+            ],
+            "save": [
+              1.1581e-05,
+              1.7281e-05,
+              1.656e-05,
+              1.9997e-05,
+              2.5857e-05
+            ]
+          },
+          "mipple_profile_median_seconds": {
+            "source_extract": 0.000150133,
+            "surface_build": 2.3283e-05,
+            "pipeline_encode": 0.016436855,
+            "pipeline_base_encode": 0.016408944,
+            "output_append": 5.289e-06
+          },
+          "output_bytes": 65684,
+          "quality_vs_source": {
+            "exact": false,
+            "sample_count": 262144,
+            "max_abs_error": 7,
+            "rmse": 1.2090664097773758,
+            "psnr_db": 46.48180049290674
+          }
+        }
+      },
+      "rust_default": {
+        "backend": "rust-default",
+        "operation": "bc7",
+        "runs": 5,
+        "warmups": 1,
+        "median_wall_seconds": 0.0008154,
+        "median_process_cpu_seconds": 0.009697,
+        "wall_samples_seconds": [
+          0.00133993,
+          0.000849808,
+          0.000765288,
+          0.0008154,
+          0.000783168
+        ],
+        "process_cpu_samples_seconds": [
+          0.010275,
+          0.009697,
+          0.009541,
+          0.009446,
+          0.009981
+        ],
+        "phase_median_seconds": {
+          "load": 0.000106236,
+          "operation": 0.000714373,
+          "save": 8.985e-06
+        },
+        "phase_samples_seconds": {
+          "load": [
+            0.000119638,
+            0.000106236,
+            9.2474e-05,
+            0.000117053,
+            6.1032e-05
+          ],
+          "operation": [
+            0.001203684,
+            0.000732093,
+            0.000663329,
+            0.000690113,
+            0.000714373
+          ],
+          "save": [
+            1.5014e-05,
+            1.0908e-05,
+            8.985e-06,
+            7.973e-06,
+            7.383e-06
+          ]
+        },
+        "mipple_profile_median_seconds": null,
+        "output_bytes": 65684,
+        "quality_vs_source": {
+          "exact": false,
+          "sample_count": 262144,
+          "max_abs_error": 7,
+          "rmse": 1.2467242233399092,
+          "psnr_db": 46.21539565421926
+        }
+      }
+    },
+    "256-opaque": {
+      "input": {
+        "width": 256,
+        "height": 256,
+        "mip_levels": 1,
+        "format": "rgba8",
+        "header_bytes": 148,
+        "payload_bytes": 262144,
+        "file_bytes": 262292,
+        "file_sha256": "fec1f2d546bccd9d0881f2cb3ce88e011e4e1fba6a9a181700eb7056becbe376",
+        "payload_sha256": "fc93d14f6213b1bd852b8acaed64b979f64b8d1455bf8bbafaa5e2b1ee7d1966",
+        "total_bc7_blocks": 4096,
+        "blocks_with_nonopaque_alpha": 0,
+        "rgb_identical_between_alpha_variants": true
+      },
+      "roundtrip": {
+        "rust-default": {
+          "backend": "rust-default",
+          "operation": "roundtrip",
+          "runs": 5,
+          "warmups": 1,
+          "median_wall_seconds": 4.055e-05,
+          "median_process_cpu_seconds": 4.1e-05,
+          "wall_samples_seconds": [
+            0.000154831,
+            4.055e-05,
+            4.9198e-05,
+            3.8808e-05,
+            3.9339e-05
+          ],
+          "process_cpu_samples_seconds": [
+            0.000155,
+            4.1e-05,
+            5e-05,
+            3.9e-05,
+            4e-05
+          ],
+          "phase_median_seconds": {
+            "load": 1.5224e-05,
+            "operation": 8e-08,
+            "save": 2.4313e-05
+          },
+          "phase_samples_seconds": {
+            "load": [
+              1.6606e-05,
+              1.5846e-05,
+              1.5224e-05,
+              1.5044e-05,
+              1.4775e-05
+            ],
+            "operation": [
+              1.41e-07,
+              6e-08,
+              1.21e-07,
+              5e-08,
+              8e-08
+            ],
+            "save": [
+              0.000137584,
+              2.4313e-05,
+              3.3492e-05,
+              2.3323e-05,
+              2.4154e-05
+            ]
+          },
+          "mipple_profile_median_seconds": null,
+          "output_bytes": 262272
+        },
+        "mipple": {
+          "backend": "mipple",
+          "operation": "roundtrip",
+          "runs": 5,
+          "warmups": 1,
+          "median_wall_seconds": 4.0489e-05,
+          "median_process_cpu_seconds": 4.1e-05,
+          "wall_samples_seconds": [
+            0.000156723,
+            4.073e-05,
+            4.0239e-05,
+            3.8718e-05,
+            4.0489e-05
+          ],
+          "process_cpu_samples_seconds": [
+            0.000157,
+            4.2e-05,
+            4.1e-05,
+            4e-05,
+            4.1e-05
+          ],
+          "phase_median_seconds": {
+            "load": 1.5025e-05,
+            "operation": 6e-08,
+            "save": 2.4855e-05
+          },
+          "phase_samples_seconds": {
+            "load": [
+              1.6476e-05,
+              1.5395e-05,
+              1.5025e-05,
+              1.4855e-05,
+              1.4854e-05
+            ],
+            "operation": [
+              1.3e-07,
+              6e-08,
+              5e-08,
+              5e-08,
+              6e-08
+            ],
+            "save": [
+              0.000139436,
+              2.4855e-05,
+              2.4784e-05,
+              2.3463e-05,
+              2.5225e-05
+            ]
+          },
+          "mipple_profile_median_seconds": null,
+          "output_bytes": 262272
+        }
+      },
+      "mipple_by_effort": {
+        "6": {
+          "backend": "mipple",
+          "operation": "bc7",
+          "runs": 5,
+          "warmups": 1,
+          "median_wall_seconds": 0.002571407,
+          "median_process_cpu_seconds": 0.028236,
+          "wall_samples_seconds": [
+            0.00264064,
+            0.002571407,
+            0.002553052,
+            0.002399754,
+            0.003197292
+          ],
+          "process_cpu_samples_seconds": [
+            0.032055,
+            0.028401,
+            0.028196,
+            0.028236,
+            0.025169
+          ],
+          "phase_median_seconds": {
+            "load": 4.6103e-05,
+            "operation": 0.002503996,
+            "save": 1.1476e-05
+          },
+          "phase_samples_seconds": {
+            "load": [
+              5.903e-05,
+              5.0668e-05,
+              4.6103e-05,
+              4.5471e-05,
+              4.1696e-05
+            ],
+            "operation": [
+              0.002568893,
+              0.002503996,
+              0.002496175,
+              0.002344059,
+              0.003141928
+            ],
+            "save": [
+              1.1476e-05,
+              1.5601e-05,
+              1.0424e-05,
+              9.453e-06,
+              1.2737e-05
+            ]
+          },
+          "mipple_profile_median_seconds": {
+            "source_extract": 0.000134362,
+            "surface_build": 2.2451e-05,
+            "pipeline_encode": 0.00231478,
+            "pipeline_base_encode": 0.002283908,
+            "output_append": 3.104e-06
+          },
+          "output_bytes": 65684,
+          "quality_vs_source": {
+            "exact": false,
+            "sample_count": 262144,
+            "max_abs_error": 6,
+            "rmse": 0.7926271200664559,
+            "psnr_db": 50.1494250523061
+          }
+        },
+        "0": {
+          "backend": "mipple",
+          "operation": "bc7",
+          "runs": 5,
+          "warmups": 1,
+          "median_wall_seconds": 0.000430177,
+          "median_process_cpu_seconds": 0.002658,
+          "wall_samples_seconds": [
+            0.000639332,
+            0.000528349,
+            0.000430177,
+            0.000354183,
+            0.000381507
+          ],
+          "process_cpu_samples_seconds": [
+            0.004737,
+            0.004213,
+            0.002464,
+            0.002097,
+            0.002658
+          ],
+          "phase_median_seconds": {
+            "load": 4.9381e-05,
+            "operation": 0.00037055,
+            "save": 1.199e-05
+          },
+          "phase_samples_seconds": {
+            "load": [
+              6.4106e-05,
+              4.1188e-05,
+              4.6236e-05,
+              4.9381e-05,
+              5.2015e-05
+            ],
+            "operation": [
+              0.000562705,
+              0.000460908,
+              0.00037055,
+              0.000295486,
+              0.00032271
+            ],
+            "save": [
+              1.199e-05,
+              2.5141e-05,
+              1.227e-05,
+              8.774e-06,
+              6.42e-06
+            ]
+          },
+          "mipple_profile_median_seconds": {
+            "source_extract": 0.000137206,
+            "surface_build": 2.2527e-05,
+            "pipeline_encode": 0.000141102,
+            "pipeline_base_encode": 0.000127369,
+            "output_append": 3.546e-06
+          },
+          "output_bytes": 65684,
+          "quality_vs_source": {
+            "exact": false,
+            "sample_count": 262144,
+            "max_abs_error": 7,
+            "rmse": 1.142584802330916,
+            "psnr_db": 46.9730347455681
+          }
+        },
+        "3": {
+          "backend": "mipple",
+          "operation": "bc7",
+          "runs": 5,
+          "warmups": 1,
+          "median_wall_seconds": 0.00070014,
+          "median_process_cpu_seconds": 0.00674,
+          "wall_samples_seconds": [
+            0.000961162,
+            0.00070014,
+            0.000925694,
+            0.000645078,
+            0.000615119
+          ],
+          "process_cpu_samples_seconds": [
+            0.007324,
+            0.006853,
+            0.00674,
+            0.006567,
+            0.005792
+          ],
+          "phase_median_seconds": {
+            "load": 4.264e-05,
+            "operation": 0.00064595,
+            "save": 1.2381e-05
+          },
+          "phase_samples_seconds": {
+            "load": [
+              6.681e-05,
+              4.1249e-05,
+              6.8243e-05,
+              4.264e-05,
+              3.7832e-05
+            ],
+            "operation": [
+              0.000881069,
+              0.00064595,
+              0.000844118,
+              0.000588155,
+              0.000570195
+            ],
+            "save": [
+              1.216e-05,
+              1.2411e-05,
+              1.2381e-05,
+              1.3743e-05,
+              6.791e-06
+            ]
+          },
+          "mipple_profile_median_seconds": {
+            "source_extract": 0.000140743,
+            "surface_build": 2.2498e-05,
+            "pipeline_encode": 0.0004467,
+            "pipeline_base_encode": 0.00043448,
+            "output_append": 2.364e-06
+          },
+          "output_bytes": 65684,
+          "quality_vs_source": {
+            "exact": false,
+            "sample_count": 262144,
+            "max_abs_error": 7,
+            "rmse": 0.939114007790804,
+            "psnr_db": 48.67643723835371
+          }
+        },
+        "2": {
+          "backend": "mipple",
+          "operation": "bc7",
+          "runs": 5,
+          "warmups": 1,
+          "median_wall_seconds": 0.000514884,
+          "median_process_cpu_seconds": 0.003518,
+          "wall_samples_seconds": [
+            0.000569997,
+            0.000637301,
+            0.000514884,
+            0.000475589,
+            0.000444086
+          ],
+          "process_cpu_samples_seconds": [
+            0.003592,
+            0.003812,
+            0.003518,
+            0.00339,
+            0.003316
+          ],
+          "phase_median_seconds": {
+            "load": 4.0198e-05,
+            "operation": 0.000466013,
+            "save": 9.366e-06
+          },
+          "phase_samples_seconds": {
+            "load": [
+              4.9864e-05,
+              4.0198e-05,
+              3.7743e-05,
+              4.2562e-05,
+              3.4017e-05
+            ],
+            "operation": [
+              0.000509786,
+              0.000582889,
+              0.000466013,
+              0.000425094,
+              0.000402186
+            ],
+            "save": [
+              9.366e-06,
+              1.3232e-05,
+              1.0097e-05,
+              7.482e-06,
+              7.162e-06
+            ]
+          },
+          "mipple_profile_median_seconds": {
+            "source_extract": 0.000130629,
+            "surface_build": 2.2528e-05,
+            "pipeline_encode": 0.000276865,
+            "pipeline_base_encode": 0.000258574,
+            "output_append": 2.193e-06
+          },
+          "output_bytes": 65684,
+          "quality_vs_source": {
+            "exact": false,
+            "sample_count": 262144,
+            "max_abs_error": 7,
+            "rmse": 1.099387327713891,
+            "psnr_db": 47.307789074979695
+          }
+        },
+        "1": {
+          "backend": "mipple",
+          "operation": "bc7",
+          "runs": 5,
+          "warmups": 1,
+          "median_wall_seconds": 0.000548511,
+          "median_process_cpu_seconds": 0.002413,
+          "wall_samples_seconds": [
+            0.000581035,
+            0.000434249,
+            0.000472764,
+            0.000548511,
+            0.000997465
+          ],
+          "process_cpu_samples_seconds": [
+            0.002909,
+            0.002408,
+            0.002413,
+            0.002204,
+            0.002723
+          ],
+          "phase_median_seconds": {
+            "load": 5.6746e-05,
+            "operation": 0.000459322,
+            "save": 1.0378e-05
+          },
+          "phase_samples_seconds": {
+            "load": [
+              0.000104004,
+              5.6746e-05,
+              6.7303e-05,
+              4.155e-05,
+              3.597e-05
+            ],
+            "operation": [
+              0.000459322,
+              0.000368468,
+              0.000393852,
+              0.000496314,
+              0.000950066
+            ],
+            "save": [
+              1.4394e-05,
+              8.624e-06,
+              1.0628e-05,
+              1.0107e-05,
+              1.0378e-05
+            ]
+          },
+          "mipple_profile_median_seconds": {
+            "source_extract": 0.000143711,
+            "surface_build": 2.2458e-05,
+            "pipeline_encode": 0.00023252,
+            "pipeline_base_encode": 0.000170246,
+            "output_append": 3.215e-06
+          },
+          "output_bytes": 65684,
+          "quality_vs_source": {
+            "exact": false,
+            "sample_count": 262144,
+            "max_abs_error": 7,
+            "rmse": 1.142584802330916,
+            "psnr_db": 46.9730347455681
+          }
+        },
+        "5": {
+          "backend": "mipple",
+          "operation": "bc7",
+          "runs": 5,
+          "warmups": 1,
+          "median_wall_seconds": 0.001052269,
+          "median_process_cpu_seconds": 0.011828,
+          "wall_samples_seconds": [
+            0.001166464,
+            0.001031875,
+            0.000919204,
+            0.001052269,
+            0.001156707
+          ],
+          "process_cpu_samples_seconds": [
+            0.01287,
+            0.011765,
+            0.009726,
+            0.011828,
+            0.012224
+          ],
+          "phase_median_seconds": {
+            "load": 4.1711e-05,
+            "operation": 0.000990955,
+            "save": 1.4205e-05
+          },
+          "phase_samples_seconds": {
+            "load": [
+              5.9351e-05,
+              3.7023e-05,
+              2.1847e-05,
+              4.1711e-05,
+              6.2787e-05
+            ],
+            "operation": [
+              0.00109376,
+              0.000974517,
+              0.000883002,
+              0.000990955,
+              0.001077963
+            ],
+            "save": [
+              1.2732e-05,
+              1.9994e-05,
+              1.3744e-05,
+              1.6488e-05,
+              1.4205e-05
+            ]
+          },
+          "mipple_profile_median_seconds": {
+            "source_extract": 8.816e-05,
+            "surface_build": 1.4384e-05,
+            "pipeline_encode": 0.000845598,
+            "pipeline_base_encode": 0.000831885,
+            "output_append": 3.736e-06
+          },
+          "output_bytes": 65684,
+          "quality_vs_source": {
+            "exact": false,
+            "sample_count": 262144,
+            "max_abs_error": 5,
+            "rmse": 0.878074693426663,
+            "psnr_db": 49.260174393899064
+          }
+        },
+        "7": {
+          "backend": "mipple",
+          "operation": "bc7",
+          "runs": 5,
+          "warmups": 1,
+          "median_wall_seconds": 0.003933018,
+          "median_process_cpu_seconds": 0.042948,
+          "wall_samples_seconds": [
+            0.004288664,
+            0.0049215,
+            0.003933018,
+            0.003829623,
+            0.003259734
+          ],
+          "process_cpu_samples_seconds": [
+            0.047866,
+            0.041353,
+            0.046815,
+            0.042948,
+            0.04068
+          ],
+          "phase_median_seconds": {
+            "load": 3.6021e-05,
+            "operation": 0.003891739,
+            "save": 1.2632e-05
+          },
+          "phase_samples_seconds": {
+            "load": [
+              3.6021e-05,
+              3.8045e-05,
+              2.8017e-05,
+              3.7604e-05,
+              3.3827e-05
+            ],
+            "operation": [
+              0.004240982,
+              0.00486275,
+              0.003891739,
+              0.003781622,
+              0.00321047
+            ],
+            "save": [
+              1.0888e-05,
+              2.0065e-05,
+              1.2632e-05,
+              9.716e-06,
+              1.4935e-05
+            ]
+          },
+          "mipple_profile_median_seconds": {
+            "source_extract": 8.5866e-05,
+            "surface_build": 1.4535e-05,
+            "pipeline_encode": 0.003758342,
+            "pipeline_base_encode": 0.0037397,
+            "output_append": 3.526e-06
+          },
+          "output_bytes": 65684,
+          "quality_vs_source": {
+            "exact": false,
+            "sample_count": 262144,
+            "max_abs_error": 6,
+            "rmse": 0.7924129248114288,
+            "psnr_db": 50.15177259723217
+          }
+        },
+        "4": {
+          "backend": "mipple",
+          "operation": "bc7",
+          "runs": 5,
+          "warmups": 1,
+          "median_wall_seconds": 0.001061855,
+          "median_process_cpu_seconds": 0.012534,
+          "wall_samples_seconds": [
+            0.001475248,
+            0.001061855,
+            0.001146029,
+            0.001016128,
+            0.001054514
+          ],
+          "process_cpu_samples_seconds": [
+            0.012274,
+            0.013392,
+            0.013034,
+            0.012534,
+            0.01077
+          ],
+          "phase_median_seconds": {
+            "load": 4.9334e-05,
+            "operation": 0.001014986,
+            "save": 1.0908e-05
+          },
+          "phase_samples_seconds": {
+            "load": [
+              7.8413e-05,
+              3.567e-05,
+              6.3337e-05,
+              4.9334e-05,
+              4.3043e-05
+            ],
+            "operation": [
+              0.001388211,
+              0.001014986,
+              0.001062387,
+              0.000953602,
+              0.001001614
+            ],
+            "save": [
+              7.964e-06,
+              1.0908e-05,
+              1.744e-05,
+              1.2481e-05,
+              9.576e-06
+            ]
+          },
+          "mipple_profile_median_seconds": {
+            "source_extract": 0.00012981,
+            "surface_build": 1.745e-05,
+            "pipeline_encode": 0.000836322,
+            "pipeline_base_encode": 0.000825624,
+            "output_append": 2.114e-06
+          },
+          "output_bytes": 65684,
+          "quality_vs_source": {
+            "exact": false,
+            "sample_count": 262144,
+            "max_abs_error": 5,
+            "rmse": 0.8784959980021875,
+            "psnr_db": 49.256007860624834
+          }
+        },
+        "8": {
+          "backend": "mipple",
+          "operation": "bc7",
+          "runs": 5,
+          "warmups": 1,
+          "median_wall_seconds": 0.008617839,
+          "median_process_cpu_seconds": 0.098091,
+          "wall_samples_seconds": [
+            0.009001485,
+            0.008479427,
+            0.009100665,
+            0.008617839,
+            0.008051068
+          ],
+          "process_cpu_samples_seconds": [
+            0.112766,
+            0.098091,
+            0.112255,
+            0.09712,
+            0.091762
+          ],
+          "phase_median_seconds": {
+            "load": 5.7735e-05,
+            "operation": 0.00851431,
+            "save": 1.8514e-05
+          },
+          "phase_samples_seconds": {
+            "load": [
+              4.5703e-05,
+              5.7735e-05,
+              4.6705e-05,
+              8.3161e-05,
+              5.9428e-05
+            ],
+            "operation": [
+              0.008934053,
+              0.008401114,
+              0.00903163,
+              0.00851431,
+              0.007975811
+            ],
+            "save": [
+              1.8974e-05,
+              1.8514e-05,
+              1.8844e-05,
+              1.7151e-05,
+              1.4486e-05
+            ]
+          },
+          "mipple_profile_median_seconds": {
+            "source_extract": 0.000114318,
+            "surface_build": 2.2341e-05,
+            "pipeline_encode": 0.008270848,
+            "pipeline_base_encode": 0.008252324,
+            "output_append": 4.338e-06
+          },
+          "output_bytes": 65684,
+          "quality_vs_source": {
+            "exact": false,
+            "sample_count": 262144,
+            "max_abs_error": 5,
+            "rmse": 0.7789590433149289,
+            "psnr_db": 50.300511136355695
+          }
+        }
+      },
+      "rust_default": {
+        "backend": "rust-default",
+        "operation": "bc7",
+        "runs": 5,
+        "warmups": 1,
+        "median_wall_seconds": 0.000598849,
+        "median_process_cpu_seconds": 0.008093,
+        "wall_samples_seconds": [
+          0.000767395,
+          0.000565813,
+          0.000663428,
+          0.000598849,
+          0.000449274
+        ],
+        "process_cpu_samples_seconds": [
+          0.00939,
+          0.007748,
+          0.009142,
+          0.007579,
+          0.008093
+        ],
+        "phase_median_seconds": {
+          "load": 6.6664e-05,
+          "operation": 0.000492988,
+          "save": 6.862e-06
+        },
+        "phase_samples_seconds": {
+          "load": [
+            9.0775e-05,
+            6.6664e-05,
+            5.2039e-05,
+            0.000101743,
+            5.6185e-05
+          ],
+          "operation": [
+            0.000669809,
+            0.000492988,
+            0.000602174,
+            0.000483363,
+            0.000385996
+          ],
+          "save": [
+            6.611e-06,
+            5.941e-06,
+            8.645e-06,
+            1.3142e-05,
+            6.862e-06
+          ]
+        },
+        "mipple_profile_median_seconds": null,
+        "output_bytes": 65684,
+        "quality_vs_source": {
+          "exact": false,
+          "sample_count": 262144,
+          "max_abs_error": 7,
+          "rmse": 0.9701095393359179,
+          "psnr_db": 48.394388105967835
+        }
+      }
+    },
+    "1024-varying-alpha": {
+      "input": {
+        "width": 1024,
+        "height": 1024,
+        "mip_levels": 1,
+        "format": "rgba8",
+        "header_bytes": 148,
+        "payload_bytes": 4194304,
+        "file_bytes": 4194452,
+        "file_sha256": "c6dce360bb6d791ea9c58471cfc563c274a72c29fa688a60d53ac28429273678",
+        "payload_sha256": "29d0f454acbf09fc331af757dad9c93933fa9b99a8c442af83166aaa2cbaaff1",
+        "total_bc7_blocks": 65536,
+        "blocks_with_nonopaque_alpha": 65534,
+        "rgb_identical_between_alpha_variants": true
+      },
+      "roundtrip": {
+        "rust-default": {
+          "backend": "rust-default",
+          "operation": "roundtrip",
+          "runs": 5,
+          "warmups": 1,
+          "median_wall_seconds": 0.000774576,
+          "median_process_cpu_seconds": 0.000776,
+          "wall_samples_seconds": [
+            0.003523346,
+            0.000842822,
+            0.000698011,
+            0.000770922,
+            0.000774576
+          ],
+          "process_cpu_samples_seconds": [
+            0.003519,
+            0.000845,
+            0.0007,
+            0.000772,
+            0.000776
+          ],
+          "phase_median_seconds": {
+            "load": 0.000299882,
+            "operation": 3.61e-07,
+            "save": 0.000470238
+          },
+          "phase_samples_seconds": {
+            "load": [
+              0.000419849,
+              0.000402243,
+              0.000249483,
+              0.000299882,
+              0.000274979
+            ],
+            "operation": [
+              6.7e-07,
+              1.071e-06,
+              3.61e-07,
+              3.11e-07,
+              2.8e-07
+            ],
+            "save": [
+              0.003098622,
+              0.000438448,
+              0.000447326,
+              0.000470238,
+              0.000498556
+            ]
+          },
+          "mipple_profile_median_seconds": null,
+          "output_bytes": 4194432
+        },
+        "mipple": {
+          "backend": "mipple",
+          "operation": "roundtrip",
+          "runs": 5,
+          "warmups": 1,
+          "median_wall_seconds": 0.000792403,
+          "median_process_cpu_seconds": 0.000794,
+          "wall_samples_seconds": [
+            0.002069768,
+            0.000857686,
+            0.000726949,
+            0.000792403,
+            0.000681364
+          ],
+          "process_cpu_samples_seconds": [
+            0.002072,
+            0.00086,
+            0.000729,
+            0.000794,
+            0.000683
+          ],
+          "phase_median_seconds": {
+            "load": 0.000289503,
+            "operation": 2.7e-07,
+            "save": 0.000501239
+          },
+          "phase_samples_seconds": {
+            "load": [
+              0.000293977,
+              0.000327739,
+              0.000269393,
+              0.000289503,
+              0.000216661
+            ],
+            "operation": [
+              4.1e-07,
+              2.7e-07,
+              1.7e-07,
+              4.4e-07,
+              1.6e-07
+            ],
+            "save": [
+              0.0017737,
+              0.000528435,
+              0.000456155,
+              0.000501239,
+              0.000463511
+            ]
+          },
+          "mipple_profile_median_seconds": null,
+          "output_bytes": 4194432
+        }
+      },
+      "mipple_by_effort": {
+        "7": {
+          "backend": "mipple",
+          "operation": "bc7",
+          "runs": 5,
+          "warmups": 1,
+          "median_wall_seconds": 1.03220587,
+          "median_process_cpu_seconds": 22.396455,
+          "wall_samples_seconds": [
+            1.03220587,
+            1.01130396,
+            1.00384057,
+            1.04666143,
+            1.05238207
+          ],
+          "process_cpu_samples_seconds": [
+            22.426447,
+            22.359245,
+            22.396455,
+            22.438072,
+            22.293907
+          ],
+          "phase_median_seconds": {
+            "load": 0.001027359,
+            "operation": 1.03117733,
+            "save": 0.000150949
+          },
+          "phase_samples_seconds": {
+            "load": [
+              0.000885481,
+              0.001095242,
+              0.000877296,
+              0.001282389,
+              0.001027359
+            ],
+            "operation": [
+              1.03117733,
+              1.01006815,
+              1.00279564,
+              1.04522212,
+              1.05120075
+            ],
+            "save": [
+              0.000139279,
+              0.000136551,
+              0.000164486,
+              0.000153507,
+              0.000150949
+            ]
+          },
+          "mipple_profile_median_seconds": {
+            "source_extract": 0.001712302,
+            "surface_build": 0.000232141,
+            "pipeline_encode": 1.02868287,
+            "pipeline_base_encode": 1.02862186,
+            "output_append": 6.7324e-05
+          },
+          "output_bytes": 1048724,
+          "quality_vs_source": {
+            "exact": false,
+            "sample_count": 4194304,
+            "max_abs_error": 3,
+            "rmse": 0.538930240936568,
+            "psnr_db": 53.5001525326616
+          }
+        },
+        "6": {
+          "backend": "mipple",
+          "operation": "bc7",
+          "runs": 5,
+          "warmups": 1,
+          "median_wall_seconds": 1.06134614,
+          "median_process_cpu_seconds": 22.189602,
+          "wall_samples_seconds": [
+            1.05964203,
+            1.07410033,
+            1.06969065,
+            1.06134614,
+            1.04878318
+          ],
+          "process_cpu_samples_seconds": [
+            22.170206,
+            22.311592,
+            22.104677,
+            22.189602,
+            22.236479
+          ],
+          "phase_median_seconds": {
+            "load": 0.001357224,
+            "operation": 1.05977774,
+            "save": 0.000164371
+          },
+          "phase_samples_seconds": {
+            "load": [
+              0.001263079,
+              0.001297955,
+              0.002215313,
+              0.001357224,
+              0.001359729
+            ],
+            "operation": [
+              1.05822535,
+              1.07261426,
+              1.06730701,
+              1.05977774,
+              1.04729581
+            ],
+            "save": [
+              0.000149355,
+              0.000184172,
+              0.000164371,
+              0.000207191,
+              0.000124228
+            ]
+          },
+          "mipple_profile_median_seconds": {
+            "source_extract": 0.002562117,
+            "surface_build": 0.000362746,
+            "pipeline_encode": 1.05578836,
+            "pipeline_base_encode": 1.05572793,
+            "output_append": 8.3249e-05
+          },
+          "output_bytes": 1048724,
+          "quality_vs_source": {
+            "exact": false,
+            "sample_count": 4194304,
+            "max_abs_error": 3,
+            "rmse": 0.538930240936568,
+            "psnr_db": 53.5001525326616
+          }
+        },
+        "1": {
+          "backend": "mipple",
+          "operation": "bc7",
+          "runs": 5,
+          "warmups": 1,
+          "median_wall_seconds": 0.018378318,
+          "median_process_cpu_seconds": 0.293318,
+          "wall_samples_seconds": [
+            0.017257522,
+            0.018851048,
+            0.018218532,
+            0.018378318,
+            0.018701485
+          ],
+          "process_cpu_samples_seconds": [
+            0.297878,
+            0.283082,
+            0.290954,
+            0.293318,
+            0.302184
+          ],
+          "phase_median_seconds": {
+            "load": 0.001188788,
+            "operation": 0.017019731,
+            "save": 0.000168237
+          },
+          "phase_samples_seconds": {
+            "load": [
+              0.000912904,
+              0.001223365,
+              0.001206382,
+              0.001188788,
+              0.001075124
+            ],
+            "operation": [
+              0.016172305,
+              0.017328519,
+              0.016839618,
+              0.017019731,
+              0.017446288
+            ],
+            "save": [
+              0.000167957,
+              0.000295329,
+              0.000168237,
+              0.000167856,
+              0.000176018
+            ]
+          },
+          "mipple_profile_median_seconds": {
+            "source_extract": 0.001791011,
+            "surface_build": 0.000238813,
+            "pipeline_encode": 0.014394982,
+            "pipeline_base_encode": 0.014364871,
+            "output_append": 7.2207e-05
+          },
+          "output_bytes": 1048724,
+          "quality_vs_source": {
+            "exact": false,
+            "sample_count": 4194304,
+            "max_abs_error": 3,
+            "rmse": 0.5880753236520405,
+            "psnr_db": 52.74214448336898
+          }
+        },
+        "5": {
+          "backend": "mipple",
+          "operation": "bc7",
+          "runs": 5,
+          "warmups": 1,
+          "median_wall_seconds": 1.01989401,
+          "median_process_cpu_seconds": 22.353422,
+          "wall_samples_seconds": [
+            1.01309343,
+            1.01989401,
+            1.000715,
+            1.02473905,
+            1.05776119
+          ],
+          "process_cpu_samples_seconds": [
+            22.407541,
+            22.353422,
+            22.280852,
+            22.385222,
+            22.263834
+          ],
+          "phase_median_seconds": {
+            "load": 0.00100548,
+            "operation": 1.01868848,
+            "save": 0.000196632
+          },
+          "phase_samples_seconds": {
+            "load": [
+              0.000858537,
+              0.00100548,
+              0.001012551,
+              0.000984458,
+              0.001300179
+            ],
+            "operation": [
+              1.01200413,
+              1.01868848,
+              0.999556796,
+              1.02354859,
+              1.05628947
+            ],
+            "save": [
+              0.000227241,
+              0.000196632,
+              0.000142037,
+              0.000202007,
+              0.000167819
+            ]
+          },
+          "mipple_profile_median_seconds": {
+            "source_extract": 0.001667894,
+            "surface_build": 0.00025802,
+            "pipeline_encode": 1.0163495,
+            "pipeline_base_encode": 1.01629241,
+            "output_append": 7.0923e-05
+          },
+          "output_bytes": 1048724,
+          "quality_vs_source": {
+            "exact": false,
+            "sample_count": 4194304,
+            "max_abs_error": 3,
+            "rmse": 0.538930240936568,
+            "psnr_db": 53.5001525326616
+          }
+        },
+        "2": {
+          "backend": "mipple",
+          "operation": "bc7",
+          "runs": 5,
+          "warmups": 1,
+          "median_wall_seconds": 0.524470244,
+          "median_process_cpu_seconds": 11.696522,
+          "wall_samples_seconds": [
+            0.535641945,
+            0.524470244,
+            0.522066015,
+            0.53565595,
+            0.521420563
+          ],
+          "process_cpu_samples_seconds": [
+            11.611942,
+            11.754568,
+            11.667532,
+            11.703734,
+            11.696522
+          ],
+          "phase_median_seconds": {
+            "load": 0.001085432,
+            "operation": 0.523187643,
+            "save": 0.000193534
+          },
+          "phase_samples_seconds": {
+            "load": [
+              0.000852902,
+              0.001085432,
+              0.001881078,
+              0.000994501,
+              0.00112
+            ],
+            "operation": [
+              0.534602092,
+              0.523187643,
+              0.51998247,
+              0.534400729,
+              0.520131845
+            ],
+            "save": [
+              0.000183305,
+              0.000193534,
+              0.000198602,
+              0.000255963,
+              0.000165103
+            ]
+          },
+          "mipple_profile_median_seconds": {
+            "source_extract": 0.001784902,
+            "surface_build": 0.000250947,
+            "pipeline_encode": 0.520318235,
+            "pipeline_base_encode": 0.520285075,
+            "output_append": 6.7352e-05
+          },
+          "output_bytes": 1048724,
+          "quality_vs_source": {
+            "exact": false,
+            "sample_count": 4194304,
+            "max_abs_error": 3,
+            "rmse": 0.5390930167143385,
+            "psnr_db": 53.49752948637354
+          }
+        },
+        "4": {
+          "backend": "mipple",
+          "operation": "bc7",
+          "runs": 5,
+          "warmups": 1,
+          "median_wall_seconds": 1.02565251,
+          "median_process_cpu_seconds": 22.399045,
+          "wall_samples_seconds": [
+            1.02504834,
+            1.04553164,
+            1.02105286,
+            1.02565251,
+            1.06324731
+          ],
+          "process_cpu_samples_seconds": [
+            22.348963,
+            22.428768,
+            22.33045,
+            22.399045,
+            22.510618
+          ],
+          "phase_median_seconds": {
+            "load": 0.001122507,
+            "operation": 1.02417848,
+            "save": 0.000168265
+          },
+          "phase_samples_seconds": {
+            "load": [
+              0.001122507,
+              0.001017187,
+              0.00092908,
+              0.001221443,
+              0.0018949
+            ],
+            "operation": [
+              1.02375383,
+              1.04435537,
+              1.01993398,
+              1.02417848,
+              1.06119668
+            ],
+            "save": [
+              0.000168265,
+              0.000155398,
+              0.000186179,
+              0.000247221,
+              0.000152258
+            ]
+          },
+          "mipple_profile_median_seconds": {
+            "source_extract": 0.00244667,
+            "surface_build": 0.000371287,
+            "pipeline_encode": 1.02018907,
+            "pipeline_base_encode": 1.02013342,
+            "output_append": 6.7458e-05
+          },
+          "output_bytes": 1048724,
+          "quality_vs_source": {
+            "exact": false,
+            "sample_count": 4194304,
+            "max_abs_error": 3,
+            "rmse": 0.538930240936568,
+            "psnr_db": 53.5001525326616
+          }
+        },
+        "0": {
+          "backend": "mipple",
+          "operation": "bc7",
+          "runs": 5,
+          "warmups": 1,
+          "median_wall_seconds": 0.009843441,
+          "median_process_cpu_seconds": 0.116888,
+          "wall_samples_seconds": [
+            0.009070961,
+            0.01064492,
+            0.009843441,
+            0.009871999,
+            0.009804347
+          ],
+          "process_cpu_samples_seconds": [
+            0.116542,
+            0.113631,
+            0.116888,
+            0.118149,
+            0.118427
+          ],
+          "phase_median_seconds": {
+            "load": 0.001157665,
+            "operation": 0.008539317,
+            "save": 0.000170179
+          },
+          "phase_samples_seconds": {
+            "load": [
+              0.000862068,
+              0.001381001,
+              0.001013377,
+              0.001157665,
+              0.001328855
+            ],
+            "operation": [
+              0.008054159,
+              0.008989697,
+              0.008671714,
+              0.008539317,
+              0.008302527
+            ],
+            "save": [
+              0.000150818,
+              0.000270575,
+              0.000154414,
+              0.000171112,
+              0.000170179
+            ]
+          },
+          "mipple_profile_median_seconds": {
+            "source_extract": 0.00178136,
+            "surface_build": 0.00027385,
+            "pipeline_encode": 0.00559889,
+            "pipeline_base_encode": 0.005557181,
+            "output_append": 5.5791e-05
+          },
+          "output_bytes": 1048724,
+          "quality_vs_source": {
+            "exact": false,
+            "sample_count": 4194304,
+            "max_abs_error": 3,
+            "rmse": 0.6072713291259062,
+            "psnr_db": 52.46314806020584
+          }
+        },
+        "3": {
+          "backend": "mipple",
+          "operation": "bc7",
+          "runs": 5,
+          "warmups": 1,
+          "median_wall_seconds": 1.05785733,
+          "median_process_cpu_seconds": 22.344868,
+          "wall_samples_seconds": [
+            1.04755462,
+            1.06642653,
+            1.09777586,
+            1.05785733,
+            1.04993457
+          ],
+          "process_cpu_samples_seconds": [
+            22.518835,
+            22.413245,
+            22.344868,
+            22.149974,
+            22.323819
+          ],
+          "phase_median_seconds": {
+            "load": 0.001222515,
+            "operation": 1.05674496,
+            "save": 0.000162344
+          },
+          "phase_samples_seconds": {
+            "load": [
+              0.001101896,
+              0.001222515,
+              0.002062758,
+              0.000885097,
+              0.001496048
+            ],
+            "operation": [
+              1.04630869,
+              1.06499738,
+              1.0955469,
+              1.05674496,
+              1.04828355
+            ],
+            "save": [
+              0.000139973,
+              0.000202432,
+              0.000162344,
+              0.000222291,
+              0.000150887
+            ]
+          },
+          "mipple_profile_median_seconds": {
+            "source_extract": 0.002479192,
+            "surface_build": 0.000359081,
+            "pipeline_encode": 1.05401145,
+            "pipeline_base_encode": 1.05397155,
+            "output_append": 6.8218e-05
+          },
+          "output_bytes": 1048724,
+          "quality_vs_source": {
+            "exact": false,
+            "sample_count": 4194304,
+            "max_abs_error": 3,
+            "rmse": 0.538930240936568,
+            "psnr_db": 53.5001525326616
+          }
+        },
+        "8": {
+          "backend": "mipple",
+          "operation": "bc7",
+          "runs": 5,
+          "warmups": 1,
+          "median_wall_seconds": 1.03874415,
+          "median_process_cpu_seconds": 22.594495,
+          "wall_samples_seconds": [
+            1.02883345,
+            1.02541262,
+            1.03874415,
+            1.07770228,
+            1.09421011
+          ],
+          "process_cpu_samples_seconds": [
+            22.493954,
+            22.701136,
+            22.594495,
+            22.594732,
+            22.43825
+          ],
+          "phase_median_seconds": {
+            "load": 0.001258912,
+            "operation": 1.03760199,
+            "save": 0.000171271
+          },
+          "phase_samples_seconds": {
+            "load": [
+              0.001052957,
+              0.001258912,
+              0.000921776,
+              0.001309962,
+              0.001511305
+            ],
+            "operation": [
+              1.02764193,
+              1.023975,
+              1.03760199,
+              1.07623208,
+              1.09252383
+            ],
+            "save": [
+              0.000134419,
+              0.000175135,
+              0.00021591,
+              0.000155722,
+              0.000171271
+            ]
+          },
+          "mipple_profile_median_seconds": {
+            "source_extract": 0.002442445,
+            "surface_build": 0.000376279,
+            "pipeline_encode": 1.03511022,
+            "pipeline_base_encode": 1.03507403,
+            "output_append": 7.1427e-05
+          },
+          "output_bytes": 1048724,
+          "quality_vs_source": {
+            "exact": false,
+            "sample_count": 4194304,
+            "max_abs_error": 3,
+            "rmse": 0.538930240936568,
+            "psnr_db": 53.5001525326616
+          }
+        }
+      },
+      "rust_default": {
+        "backend": "rust-default",
+        "operation": "bc7",
+        "runs": 5,
+        "warmups": 1,
+        "median_wall_seconds": 0.007864199,
+        "median_process_cpu_seconds": 0.107387,
+        "wall_samples_seconds": [
+          0.008003801,
+          0.008031267,
+          0.007864199,
+          0.007551361,
+          0.00770212
+        ],
+        "process_cpu_samples_seconds": [
+          0.103914,
+          0.107387,
+          0.108999,
+          0.110749,
+          0.106679
+        ],
+        "phase_median_seconds": {
+          "load": 0.001916876,
+          "operation": 0.005532216,
+          "save": 0.000304284
+        },
+        "phase_samples_seconds": {
+          "load": [
+            0.002165949,
+            0.002048705,
+            0.001819875,
+            0.001916876,
+            0.001860011
+          ],
+          "operation": [
+            0.005532216,
+            0.00583682,
+            0.005599327,
+            0.005472647,
+            0.005510489
+          ],
+          "save": [
+            0.000304284,
+            0.000142606,
+            0.000441432,
+            0.000158632,
+            0.000328073
+          ]
+        },
+        "mipple_profile_median_seconds": null,
+        "output_bytes": 1048724,
+        "quality_vs_source": {
+          "exact": false,
+          "sample_count": 4194304,
+          "max_abs_error": 3,
+          "rmse": 0.5890054366503645,
+          "psnr_db": 52.72841753988591
+        }
+      }
+    },
+    "1024-opaque": {
+      "input": {
+        "width": 1024,
+        "height": 1024,
+        "mip_levels": 1,
+        "format": "rgba8",
+        "header_bytes": 148,
+        "payload_bytes": 4194304,
+        "file_bytes": 4194452,
+        "file_sha256": "cf0c51b2c9a94df44b77c5a5c202e8c666328a03dd65e0acd20b4ed43bb0d88a",
+        "payload_sha256": "26a1899b935703eef9e08241317f11c3ba4fbb40fa25726c008c59266f28c015",
+        "total_bc7_blocks": 65536,
+        "blocks_with_nonopaque_alpha": 0,
+        "rgb_identical_between_alpha_variants": true
+      },
+      "roundtrip": {
+        "rust-default": {
+          "backend": "rust-default",
+          "operation": "roundtrip",
+          "runs": 5,
+          "warmups": 1,
+          "median_wall_seconds": 0.001433037,
+          "median_process_cpu_seconds": 0.001436,
+          "wall_samples_seconds": [
+            0.003404409,
+            0.001350647,
+            0.001382909,
+            0.001433037,
+            0.001490613
+          ],
+          "process_cpu_samples_seconds": [
+            0.003409,
+            0.001355,
+            0.001385,
+            0.001436,
+            0.001494
+          ],
+          "phase_median_seconds": {
+            "load": 0.000521889,
+            "operation": 7.61e-07,
+            "save": 0.000894672
+          },
+          "phase_samples_seconds": {
+            "load": [
+              0.000455284,
+              0.000521889,
+              0.000503881,
+              0.000536333,
+              0.000527404
+            ],
+            "operation": [
+              1.051e-06,
+              8.01e-07,
+              7.61e-07,
+              7.4e-07,
+              7.01e-07
+            ],
+            "save": [
+              0.002946022,
+              0.000826546,
+              0.000876875,
+              0.000894672,
+              0.000960317
+            ]
+          },
+          "mipple_profile_median_seconds": null,
+          "output_bytes": 4194432
+        },
+        "mipple": {
+          "backend": "mipple",
+          "operation": "roundtrip",
+          "runs": 5,
+          "warmups": 1,
+          "median_wall_seconds": 0.0013636,
+          "median_process_cpu_seconds": 0.001366,
+          "wall_samples_seconds": [
+            0.003711069,
+            0.001610781,
+            0.001347204,
+            0.0013636,
+            0.001359055
+          ],
+          "process_cpu_samples_seconds": [
+            0.003721,
+            0.001617,
+            0.00135,
+            0.001366,
+            0.001362
+          ],
+          "phase_median_seconds": {
+            "load": 0.000525603,
+            "operation": 5.51e-07,
+            "save": 0.000845324
+          },
+          "phase_samples_seconds": {
+            "load": [
+              0.000534131,
+              0.000564741,
+              0.000518165,
+              0.000525603,
+              0.000511639
+            ],
+            "operation": [
+              1.652e-06,
+              5.01e-07,
+              1.312e-06,
+              5.51e-07,
+              4.71e-07
+            ],
+            "save": [
+              0.003172454,
+              0.001040795,
+              0.000825865,
+              0.000835655,
+              0.000845324
+            ]
+          },
+          "mipple_profile_median_seconds": null,
+          "output_bytes": 4194432
+        }
+      },
+      "mipple_by_effort": {
+        "8": {
+          "backend": "mipple",
+          "operation": "bc7",
+          "runs": 5,
+          "warmups": 1,
+          "median_wall_seconds": 0.01319841,
+          "median_process_cpu_seconds": 0.176628,
+          "wall_samples_seconds": [
+            0.01319841,
+            0.012989627,
+            0.012131946,
+            0.014123292,
+            0.0136905
+          ],
+          "process_cpu_samples_seconds": [
+            0.178964,
+            0.173141,
+            0.177172,
+            0.17599,
+            0.176628
+          ],
+          "phase_median_seconds": {
+            "load": 0.001075068,
+            "operation": 0.011951489,
+            "save": 0.000175279
+          },
+          "phase_samples_seconds": {
+            "load": [
+              0.001055947,
+              0.001075068,
+              0.000987685,
+              0.001186392,
+              0.001080037
+            ],
+            "operation": [
+              0.011951489,
+              0.011730345,
+              0.010969474,
+              0.012789278,
+              0.012431318
+            ],
+            "save": [
+              0.000186847,
+              0.000181398,
+              0.000173175,
+              0.000143696,
+              0.000175279
+            ]
+          },
+          "mipple_profile_median_seconds": {
+            "source_extract": 0.001746954,
+            "surface_build": 0.000253236,
+            "pipeline_encode": 0.009379218,
+            "pipeline_base_encode": 0.009336798,
+            "output_append": 5.9177e-05
+          },
+          "output_bytes": 1048724,
+          "quality_vs_source": {
+            "exact": false,
+            "sample_count": 4194304,
+            "max_abs_error": 3,
+            "rmse": 0.5660870935405121,
+            "psnr_db": 53.073138542007676
+          }
+        },
+        "5": {
+          "backend": "mipple",
+          "operation": "bc7",
+          "runs": 5,
+          "warmups": 1,
+          "median_wall_seconds": 0.007327163,
+          "median_process_cpu_seconds": 0.040779,
+          "wall_samples_seconds": [
+            0.007458569,
+            0.007327163,
+            0.007392019,
+            0.006283666,
+            0.006682292
+          ],
+          "process_cpu_samples_seconds": [
+            0.04222,
+            0.038617,
+            0.042049,
+            0.040779,
+            0.040719
+          ],
+          "phase_median_seconds": {
+            "load": 0.001293718,
+            "operation": 0.00585465,
+            "save": 0.000176941
+          },
+          "phase_samples_seconds": {
+            "load": [
+              0.001306559,
+              0.001293718,
+              0.001233689,
+              0.001218705,
+              0.001504925
+            ],
+            "operation": [
+              0.005994911,
+              0.00585465,
+              0.00596997,
+              0.004781315,
+              0.00501013
+            ],
+            "save": [
+              0.000152861,
+              0.000176941,
+              0.000184043,
+              0.000281383,
+              0.000163551
+            ]
+          },
+          "mipple_profile_median_seconds": {
+            "source_extract": 0.002462491,
+            "surface_build": 0.000360083,
+            "pipeline_encode": 0.002287815,
+            "pipeline_base_encode": 0.002264175,
+            "output_append": 5.3328e-05
+          },
+          "output_bytes": 1048724,
+          "quality_vs_source": {
+            "exact": false,
+            "sample_count": 4194304,
+            "max_abs_error": 3,
+            "rmse": 0.5684197777181683,
+            "psnr_db": 53.03741999962839
+          }
+        },
+        "3": {
+          "backend": "mipple",
+          "operation": "bc7",
+          "runs": 5,
+          "warmups": 1,
+          "median_wall_seconds": 0.005150453,
+          "median_process_cpu_seconds": 0.024727,
+          "wall_samples_seconds": [
+            0.005253494,
+            0.005676084,
+            0.004994254,
+            0.005150453,
+            0.004859972
+          ],
+          "process_cpu_samples_seconds": [
+            0.023629,
+            0.024727,
+            0.024991,
+            0.024536,
+            0.025834
+          ],
+          "phase_median_seconds": {
+            "load": 0.001108447,
+            "operation": 0.003792353,
+            "save": 0.00018706
+          },
+          "phase_samples_seconds": {
+            "load": [
+              0.001108447,
+              0.001168696,
+              0.001027462,
+              0.001199046,
+              0.001066036
+            ],
+            "operation": [
+              0.003906582,
+              0.004186536,
+              0.003792353,
+              0.00376029,
+              0.003667757
+            ],
+            "save": [
+              0.000234869,
+              0.000316424,
+              0.000172826,
+              0.00018706,
+              0.000124807
+            ]
+          },
+          "mipple_profile_median_seconds": {
+            "source_extract": 0.001728213,
+            "surface_build": 0.000266151,
+            "pipeline_encode": 0.001246906,
+            "pipeline_base_encode": 0.001215654,
+            "output_append": 6.5359e-05
+          },
+          "output_bytes": 1048724,
+          "quality_vs_source": {
+            "exact": false,
+            "sample_count": 4194304,
+            "max_abs_error": 3,
+            "rmse": 0.5688596012023766,
+            "psnr_db": 53.03070175870127
+          }
+        },
+        "6": {
+          "backend": "mipple",
+          "operation": "bc7",
+          "runs": 5,
+          "warmups": 1,
+          "median_wall_seconds": 0.008157189,
+          "median_process_cpu_seconds": 0.081289,
+          "wall_samples_seconds": [
+            0.008897844,
+            0.008493575,
+            0.007978099,
+            0.00751435,
+            0.008157189
+          ],
+          "process_cpu_samples_seconds": [
+            0.084256,
+            0.083982,
+            0.081289,
+            0.081286,
+            0.072496
+          ],
+          "phase_median_seconds": {
+            "load": 0.001110835,
+            "operation": 0.006893136,
+            "save": 0.000172851
+          },
+          "phase_samples_seconds": {
+            "load": [
+              0.000977371,
+              0.001263412,
+              0.000981829,
+              0.001132111,
+              0.001110835
+            ],
+            "operation": [
+              0.007723401,
+              0.006955361,
+              0.006821556,
+              0.006227829,
+              0.006893136
+            ],
+            "save": [
+              0.000194126,
+              0.000270795,
+              0.000172851,
+              0.000150853,
+              0.000151724
+            ]
+          },
+          "mipple_profile_median_seconds": {
+            "source_extract": 0.002004346,
+            "surface_build": 0.000241615,
+            "pipeline_encode": 0.004114651,
+            "pipeline_base_encode": 0.004085992,
+            "output_append": 6.9978e-05
+          },
+          "output_bytes": 1048724,
+          "quality_vs_source": {
+            "exact": false,
+            "sample_count": 4194304,
+            "max_abs_error": 3,
+            "rmse": 0.5660932004643215,
+            "psnr_db": 53.07304483950019
+          }
+        },
+        "4": {
+          "backend": "mipple",
+          "operation": "bc7",
+          "runs": 5,
+          "warmups": 1,
+          "median_wall_seconds": 0.006300811,
+          "median_process_cpu_seconds": 0.036802,
+          "wall_samples_seconds": [
+            0.006536988,
+            0.006256808,
+            0.006488356,
+            0.006300811,
+            0.005601648
+          ],
+          "process_cpu_samples_seconds": [
+            0.035766,
+            0.035673,
+            0.036802,
+            0.036865,
+            0.03798
+          ],
+          "phase_median_seconds": {
+            "load": 0.001093156,
+            "operation": 0.005006768,
+            "save": 0.000175154
+          },
+          "phase_samples_seconds": {
+            "load": [
+              0.001093156,
+              0.00104198,
+              0.000876962,
+              0.001115553,
+              0.001169384
+            ],
+            "operation": [
+              0.005314174,
+              0.004862246,
+              0.005420894,
+              0.005006768,
+              0.004270623
+            ],
+            "save": [
+              0.000127594,
+              0.000347804,
+              0.000186152,
+              0.000175154,
+              0.000160329
+            ]
+          },
+          "mipple_profile_median_seconds": {
+            "source_extract": 0.001710112,
+            "surface_build": 0.000255649,
+            "pipeline_encode": 0.001990693,
+            "pipeline_base_encode": 0.001967464,
+            "output_append": 5.3671e-05
+          },
+          "output_bytes": 1048724,
+          "quality_vs_source": {
+            "exact": false,
+            "sample_count": 4194304,
+            "max_abs_error": 3,
+            "rmse": 0.5686959125665039,
+            "psnr_db": 53.033201472198854
+          }
+        },
+        "2": {
+          "backend": "mipple",
+          "operation": "bc7",
+          "runs": 5,
+          "warmups": 1,
+          "median_wall_seconds": 0.004168819,
+          "median_process_cpu_seconds": 0.013653,
+          "wall_samples_seconds": [
+            0.003696447,
+            0.003825075,
+            0.004767378,
+            0.005708408,
+            0.004168819
+          ],
+          "process_cpu_samples_seconds": [
+            0.012399,
+            0.013653,
+            0.014149,
+            0.014927,
+            0.013405
+          ],
+          "phase_median_seconds": {
+            "load": 0.00101153,
+            "operation": 0.003005842,
+            "save": 0.000166994
+          },
+          "phase_samples_seconds": {
+            "load": [
+              0.000780216,
+              0.000873886,
+              0.00119928,
+              0.001210218,
+              0.00101153
+            ],
+            "operation": [
+              0.002765263,
+              0.002684725,
+              0.003356859,
+              0.00432785,
+              0.003005842
+            ],
+            "save": [
+              0.000149675,
+              0.000265582,
+              0.000207663,
+              0.000166994,
+              0.000149374
+            ]
+          },
+          "mipple_profile_median_seconds": {
+            "source_extract": 0.001643304,
+            "surface_build": 0.000242913,
+            "pipeline_encode": 0.000546399,
+            "pipeline_base_encode": 0.000516419,
+            "output_append": 4.0338e-05
+          },
+          "output_bytes": 1048724,
+          "quality_vs_source": {
+            "exact": false,
+            "sample_count": 4194304,
+            "max_abs_error": 3,
+            "rmse": 0.5689779893610291,
+            "psnr_db": 53.028894283728135
+          }
+        },
+        "1": {
+          "backend": "mipple",
+          "operation": "bc7",
+          "runs": 5,
+          "warmups": 1,
+          "median_wall_seconds": 0.003630995,
+          "median_process_cpu_seconds": 0.009358,
+          "wall_samples_seconds": [
+            0.004015389,
+            0.003572917,
+            0.003472696,
+            0.003630995,
+            0.004207986
+          ],
+          "process_cpu_samples_seconds": [
+            0.011051,
+            0.008998,
+            0.009358,
+            0.009253,
+            0.010823
+          ],
+          "phase_median_seconds": {
+            "load": 0.000870841,
+            "operation": 0.00258125,
+            "save": 0.000161104
+          },
+          "phase_samples_seconds": {
+            "load": [
+              0.000853561,
+              0.000870841,
+              0.000748333,
+              0.000905791,
+              0.000915006
+            ],
+            "operation": [
+              0.003025215,
+              0.002450698,
+              0.002561156,
+              0.00258125,
+              0.003107796
+            ],
+            "save": [
+              0.000133828,
+              0.000249865,
+              0.000161104,
+              0.000143133,
+              0.000181949
+            ]
+          },
+          "mipple_profile_median_seconds": {
+            "source_extract": 0.001631635,
+            "surface_build": 0.000243104,
+            "pipeline_encode": 0.000355986,
+            "pipeline_base_encode": 0.000327757,
+            "output_append": 5.2088e-05
+          },
+          "output_bytes": 1048724,
+          "quality_vs_source": {
+            "exact": false,
+            "sample_count": 4194304,
+            "max_abs_error": 3,
+            "rmse": 0.575856474849823,
+            "psnr_db": 52.92451852173764
+          }
+        },
+        "0": {
+          "backend": "mipple",
+          "operation": "bc7",
+          "runs": 5,
+          "warmups": 1,
+          "median_wall_seconds": 0.004237861,
+          "median_process_cpu_seconds": 0.010825,
+          "wall_samples_seconds": [
+            0.004107256,
+            0.004408843,
+            0.004084047,
+            0.004237861,
+            0.004276636
+          ],
+          "process_cpu_samples_seconds": [
+            0.011047,
+            0.011355,
+            0.010825,
+            0.01038,
+            0.010817
+          ],
+          "phase_median_seconds": {
+            "load": 0.0010694,
+            "operation": 0.002913424,
+            "save": 0.000213876
+          },
+          "phase_samples_seconds": {
+            "load": [
+              0.001006762,
+              0.0010694,
+              0.000955024,
+              0.00113408,
+              0.001170833
+            ],
+            "operation": [
+              0.002880989,
+              0.002994343,
+              0.002913424,
+              0.002897758,
+              0.002918914
+            ],
+            "save": [
+              0.000215889,
+              0.000341915,
+              0.000213876,
+              0.00020482,
+              0.000185608
+            ]
+          },
+          "mipple_profile_median_seconds": {
+            "source_extract": 0.001713131,
+            "surface_build": 0.000253704,
+            "pipeline_encode": 0.000466428,
+            "pipeline_base_encode": 0.000446755,
+            "output_append": 5.1117e-05
+          },
+          "output_bytes": 1048724,
+          "quality_vs_source": {
+            "exact": false,
+            "sample_count": 4194304,
+            "max_abs_error": 3,
+            "rmse": 0.575856474849823,
+            "psnr_db": 52.92451852173764
+          }
+        },
+        "7": {
+          "backend": "mipple",
+          "operation": "bc7",
+          "runs": 5,
+          "warmups": 1,
+          "median_wall_seconds": 0.009013055,
+          "median_process_cpu_seconds": 0.103918,
+          "wall_samples_seconds": [
+            0.009346353,
+            0.008959957,
+            0.008273626,
+            0.009013055,
+            0.009703634
+          ],
+          "process_cpu_samples_seconds": [
+            0.098492,
+            0.10159,
+            0.103918,
+            0.108154,
+            0.106423
+          ],
+          "phase_median_seconds": {
+            "load": 0.000940576,
+            "operation": 0.007931793,
+            "save": 0.000146907
+          },
+          "phase_samples_seconds": {
+            "load": [
+              0.000743746,
+              0.00096553,
+              0.000868724,
+              0.000940576,
+              0.001036329
+            ],
+            "operation": [
+              0.008464875,
+              0.007734613,
+              0.0072556,
+              0.007931793,
+              0.008471828
+            ],
+            "save": [
+              0.000134686,
+              0.000256718,
+              0.000146907,
+              0.000137431,
+              0.000191619
+            ]
+          },
+          "mipple_profile_median_seconds": {
+            "source_extract": 0.001670446,
+            "surface_build": 0.0002411,
+            "pipeline_encode": 0.005365724,
+            "pipeline_base_encode": 0.005320903,
+            "output_append": 5.4819e-05
+          },
+          "output_bytes": 1048724,
+          "quality_vs_source": {
+            "exact": false,
+            "sample_count": 4194304,
+            "max_abs_error": 3,
+            "rmse": 0.5660885676316014,
+            "psnr_db": 53.073115923975934
+          }
+        }
+      },
+      "rust_default": {
+        "backend": "rust-default",
+        "operation": "bc7",
+        "runs": 5,
+        "warmups": 1,
+        "median_wall_seconds": 0.007084057,
+        "median_process_cpu_seconds": 0.096416,
+        "wall_samples_seconds": [
+          0.007845176,
+          0.006825093,
+          0.007084057,
+          0.006661918,
+          0.007170121
+        ],
+        "process_cpu_samples_seconds": [
+          0.096416,
+          0.09632,
+          0.097997,
+          0.097929,
+          0.095082
+        ],
+        "phase_median_seconds": {
+          "load": 0.001772657,
+          "operation": 0.004955612,
+          "save": 0.000319436
+        },
+        "phase_samples_seconds": {
+          "load": [
+            0.001921547,
+            0.00182153,
+            0.001772657,
+            0.001750951,
+            0.001531972
+          ],
+          "operation": [
+            0.005600676,
+            0.004792198,
+            0.004955612,
+            0.004760485,
+            0.005250879
+          ],
+          "save": [
+            0.000319436,
+            0.000209852,
+            0.000353825,
+            0.000148329,
+            0.000384606
+          ]
+        },
+        "mipple_profile_median_seconds": null,
+        "output_bytes": 1048724,
+        "quality_vs_source": {
+          "exact": false,
+          "sample_count": 4194304,
+          "max_abs_error": 3,
+          "rmse": 0.5103767794639478,
+          "psnr_db": 53.972985466050154
+        }
+      }
+    }
+  }
+}
