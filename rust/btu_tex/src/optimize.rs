@@ -215,7 +215,7 @@ fn best_output_format(
 
     // Skyrim Special Edition, Fallout 4, and Starfield use Direct3D 11/12.
     // Keep the older Direct3D 9 profiles on their existing BC1/BC3 policy.
-    let modern_game = matches!(settings.game, 4..=6);
+    let modern_game = matches!(settings.game, Game::Sse | Game::Fo4 | Game::Starfield);
     let compressed_output =
         format_is_compressed(current_format) || (settings.compress && can_be_compressed(dim));
     if !modern_game || !compressed_output || dim.w < 4 || dim.h < 4 || force_alpha {
@@ -429,7 +429,7 @@ mod tests {
 
     #[test]
     fn role_aware_format_selection_uses_channel_efficient_game_formats() {
-        let settings = Settings::for_game(4);
+        let settings = Settings::for_game(Game::Sse);
 
         let mut normal = make_texture(8, 8, Format::R8G8B8A8_UNorm, 1, 1);
         for pixel in normal.data.chunks_exact_mut(4) {
