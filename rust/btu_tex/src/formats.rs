@@ -1,5 +1,8 @@
+use image_dds::ddsfile::DataFormat;
+
+use crate::Format;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[repr(u8)]
 pub enum TextureType {
     Diffuse,
     Normal,
@@ -13,16 +16,25 @@ pub enum TextureType {
     EnvironmentMask,
 }
 
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BestFormatFor {
-    pub uncompressed: i32,
-    pub uncompressed_without_alpha: i32,
-    pub compressed: i32,
-    pub compressed_without_alpha: i32,
+    pub uncompressed: Format,
+    pub uncompressed_without_alpha: Format,
+    pub compressed: Format,
+    pub compressed_without_alpha: Format,
 }
 
-#[repr(C)]
+impl Default for BestFormatFor {
+    fn default() -> Self {
+        Self {
+            uncompressed: Format::Unknown,
+            uncompressed_without_alpha: Format::Unknown,
+            compressed: Format::Unknown,
+            compressed_without_alpha: Format::Unknown,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default)]
 pub struct GuessBestFormatArgs {
     pub opaque_alpha: bool,
@@ -64,32 +76,60 @@ pub fn guess_texture_type(path: &[u8]) -> Option<TextureType> {
     }
 }
 
-pub fn format_is_compressed(raw: i32) -> bool {
-    matches!(raw, 70..=84 | 94..=99)
+pub fn format_is_compressed(format: Format) -> bool {
+    format.get_block_size().is_some()
 }
 
-pub fn format_has_alpha(raw: i32) -> bool {
+pub fn format_has_alpha(format: Format) -> bool {
     matches!(
-        raw,
-        1..=4
-            | 9..=14
-            | 23..=25
-            | 27..=32
-            | 65
-            | 86
-            | 87
-            | 91
-            | 115
-            | 70..=78
-            | 97..=102
+        format,
+        Format::R32G32B32A32_Typeless
+            | Format::R32G32B32A32_Float
+            | Format::R32G32B32A32_UInt
+            | Format::R32G32B32A32_SInt
+            | Format::R16G16B16A16_Typeless
+            | Format::R16G16B16A16_Float
+            | Format::R16G16B16A16_UNorm
+            | Format::R16G16B16A16_UInt
+            | Format::R16G16B16A16_SNorm
+            | Format::R16G16B16A16_SInt
+            | Format::R10G10B10A2_Typeless
+            | Format::R10G10B10A2_UNorm
+            | Format::R10G10B10A2_UInt
+            | Format::R8G8B8A8_Typeless
+            | Format::R8G8B8A8_UNorm
+            | Format::R8G8B8A8_UNorm_sRGB
+            | Format::R8G8B8A8_UInt
+            | Format::R8G8B8A8_SNorm
+            | Format::R8G8B8A8_SInt
+            | Format::A8_UNorm
+            | Format::B5G5R5A1_UNorm
+            | Format::B8G8R8A8_UNorm
+            | Format::B8G8R8A8_UNorm_sRGB
+            | Format::B4G4R4A4_UNorm
+            | Format::BC1_Typeless
+            | Format::BC1_UNorm
+            | Format::BC1_UNorm_sRGB
+            | Format::BC2_Typeless
+            | Format::BC2_UNorm
+            | Format::BC2_UNorm_sRGB
+            | Format::BC3_Typeless
+            | Format::BC3_UNorm
+            | Format::BC3_UNorm_sRGB
+            | Format::BC7_Typeless
+            | Format::BC7_UNorm
+            | Format::BC7_UNorm_sRGB
+            | Format::AYUV
+            | Format::Y410
+            | Format::Y416
     )
 }
 
 pub fn guess_best_format(
-    current_format: i32,
+    current_format: Format,
     formats: BestFormatFor,
     guess: GuessBestFormatArgs,
-) -> i32 {
+) -> Format {
     let compressed = guess.allow_compressed || format_is_compressed(current_format);
     let alpha = !guess.opaque_alpha || guess.force_alpha;
     match (compressed, alpha) {
@@ -128,11 +168,15 @@ mod tests {
 
     #[test]
     fn dxgi_format_flags_match_existing_classification() {
-        assert!(format_is_compressed(70));
-        assert!(format_is_compressed(98));
-        assert!(!format_is_compressed(28));
-        assert!(format_has_alpha(28));
-        assert!(format_has_alpha(100));
-        assert!(!format_has_alpha(88));
+        assert!(format_is_compressed(Format::BC1_Typeless));
+        assert!(format_is_compressed(Format::BC7_UNorm));
+        assert!(format_is_compressed(Format::BC2_Typeless));
+        assert!(format_is_compressed(Format::BC6H_Typeless));
+        assert!(!format_is_compressed(Format::R8G8B8A8_UNorm));
+        assert!(format_has_alpha(Format::R8G8B8A8_UNorm));
+        assert!(format_has_alpha(Format::BC2_UNorm));
+        assert!(format_has_alpha(Format::AYUV));
+        assert!(!format_has_alpha(Format::B8G8R8X8_UNorm));
+        assert!(!format_has_alpha(Format::B8G8R8A8_Typeless));
     }
 }

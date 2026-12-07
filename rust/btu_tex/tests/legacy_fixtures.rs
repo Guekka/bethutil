@@ -97,10 +97,10 @@ fn legacy_processing_outputs_remain_compatible() {
         |texture, _| texture.make_transparent_alpha(),
     );
     assert_expected("convert", "convert to BC7", |texture, _| {
-        texture.convert(Format::Bc7Unorm)
+        texture.convert(Format::BC7_UNorm)
     });
     assert_expected("convert2", "convert2 to BC7", |texture, _| {
-        texture.convert(Format::Bc7Unorm)
+        texture.convert(Format::BC7_UNorm)
     });
     assert_expected("generate_mipmaps", "generate mipmaps", |texture, _| {
         texture.generate_mipmaps()
@@ -125,7 +125,7 @@ fn legacy_processing_outputs_remain_compatible() {
     };
     let path = root.join("convert_bc1/in/01.dds");
     let mut texture = Texture::load(path).expect("load BC1 input fixture");
-    texture.convert(Format::Bc1Unorm).expect("convert to BC1");
+    texture.convert(Format::BC1_UNorm).expect("convert to BC1");
     let expected =
         Texture::load(root.join("convert_bc1/expected/01.dds")).expect("load BC1 expected fixture");
     assert_same_layout(&texture, &expected);
@@ -164,8 +164,8 @@ fn assert_crunch_compression_quality(dataset: &str, name: &str, format: Format) 
 
 #[test]
 fn rust_bc1_and_bc3_match_crunch_fixture_quality() {
-    assert_crunch_compression_quality("crunch_compress_dxt1", "rock.dds", Format::Bc1Unorm);
-    assert_crunch_compression_quality("crunch_compress_dxt5", "rock_n.dds", Format::Bc3Unorm);
+    assert_crunch_compression_quality("crunch_compress_dxt1", "rock.dds", Format::BC1_UNorm);
+    assert_crunch_compression_quality("crunch_compress_dxt5", "rock_n.dds", Format::BC3_UNorm);
 }
 
 #[test]
@@ -205,13 +205,13 @@ fn legacy_optimize_pipeline_output_remains_compatible() {
 
     let mut settings = Settings::for_game(4);
     settings.output_format = BestFormatFor {
-        uncompressed: Format::Bgra8Unorm as i32,
-        uncompressed_without_alpha: Format::Rgba8Unorm as i32,
-        compressed: Format::Bc7Unorm as i32,
-        compressed_without_alpha: Format::Bc1Unorm as i32,
+        uncompressed: Format::B8G8R8A8_UNorm,
+        uncompressed_without_alpha: Format::R8G8B8A8_UNorm,
+        compressed: Format::BC7_UNorm,
+        compressed_without_alpha: Format::BC1_UNorm,
     };
     settings.use_format_whitelist = true;
-    settings.allowed_formats = vec![Format::Bc7Unorm as i32, Format::Rgba8Unorm as i32];
+    settings.allowed_formats = vec![Format::BC7_UNorm, Format::R8G8B8A8_UNorm];
     settings.compress = true;
     settings.mipmaps = true;
     settings.resize = ResizeSpec::Target(Dimension { w: 128, h: 128 });
