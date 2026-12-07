@@ -39,11 +39,9 @@ fn run_operation(operation: &str, input: &[u8]) -> Result<(Vec<u8>, Phases), Tex
         "resize" => texture.resize((texture.width / 2).max(1), (texture.height / 2).max(1))?,
         "mipmaps" => texture.generate_mipmaps()?,
         "bc1" => texture.convert(Format::Bc1Unorm)?,
-        "bc2" => texture.convert(Format::Bc2Unorm)?,
         "bc3" => texture.convert(Format::Bc3Unorm)?,
         "bc4" => texture.convert(Format::Bc4Unorm)?,
         "bc5" => texture.convert(Format::Bc5Unorm)?,
-        "bc6" => texture.convert(Format::Bc6hUf16)?,
         "bc7" => texture.convert(Format::Bc7Unorm)?,
         _ => return Err(TextureError::BadInput),
     }
@@ -75,7 +73,7 @@ fn run() -> Result<(), String> {
     let args = env::args_os().skip(1).collect::<Vec<_>>();
     if args.len() < 4 || args.len() > 5 {
         return Err(
-            "usage: texture_api_bench <roundtrip|decompress|resize|mipmaps|bc1|bc2|bc3|bc4|bc5|bc6|bc7> <input.dds> <runs> <warmups> [output.dds]".to_owned(),
+            "usage: texture_api_bench <roundtrip|decompress|resize|mipmaps|bc1|bc3|bc4|bc5|bc7> <input.dds> <runs> <warmups> [output.dds]".to_owned(),
         );
     }
     let operation = args[0]

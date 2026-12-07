@@ -2,9 +2,11 @@
 
 Run: 2026-12-04T20:02:00.573276+00:00. Full raw measurements are in [rust-vs-mipple-api.json](./rust-vs-mipple-api.json).
 
+Historical note: BC2 and BC6H rows were measured before their encode/decode paths were removed from the Rust backend. The current API benchmark no longer exposes those operations; unsupported DDS files remain opaque pass-through data.
+
 ## Result
 
-Mipple is not a blanket performance replacement for the current Rust backend at the settings measured here. It improves some BCn decoders, but loses on the current resize/mipmap path and most encoders.
+Mipple is not a blanket performance replacement for the Rust backend measured here. It improves some BCn decoders, but loses on the current resize/mipmap path and most encoders.
 
 - **Resize and mip generation:** Mipple was slower in wall time in all eight workloads, by 1.27–2.83×. Its process CPU time was lower, so the latency loss came with less aggregate CPU work in this run.
 - **Encoding:** Mipple BC5 was 1.36× faster in wall time, while using 2.47× the aggregate CPU time. Mipple BC1 and BC3 were about 2× slower, BC4 about 10× slower, and BC7 about 18–23× slower. BC2 and BC6H used the existing Rust fallback and produced identical payloads.
@@ -111,7 +113,7 @@ The BC1 decode timing has high variance: for `decode_bc1_from_mipple_output`, th
 
 ## Scope and recommendation
 
-The opt-in backend uses Mipple for BC1 (opaque only), BC3, BC4, BC5, and BC7 encode/decode; BC2 and BC6H fall through to the current Rust backend. Mipple also handles R8/RG8/RGBA8 resize and mip generation, but the resize path is selected only for an exact 2× downsize; other resize ratios use the default backend. Other unsupported formats and non-opaque BC1 encoding also fall back.
+The opt-in backend uses Mipple for BC1 (opaque only), BC3, BC4, BC5, and BC7 encode/decode; BC2 and BC6H fell through to the Rust backend in this run. Mipple also handles R8/RG8/RGBA8 resize and mip generation, but the resize path is selected only for an exact 2× downsize; other resize ratios use the default backend. Other unsupported formats and non-opaque BC1 encoding also fall back.
 
 For a performance-focused hybrid, keep the current backend for resize/mip generation and BC1/BC3/BC4 encoding. Choose BC7 encoding by alpha coverage and effort: the default Mipple effort 5 is a poor latency fit for mostly non-opaque images, while its opaque SIMD path is much faster here. Mipple BC7 decoding is the clearest low-risk win in this dataset: it was 1.28–2.02× faster and produced exactly the same decoded bytes. BC3/BC4 decoding is also faster, but differs by one byte value on some pixels. Keep the default BC5 decoder. The BC5 encoder is a possible latency tradeoff only if its higher aggregate CPU use and one-level decoded-pixel differences are acceptable. Do not count BC2/BC6H timing differences as Mipple gains.
 
