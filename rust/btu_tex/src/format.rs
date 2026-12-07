@@ -31,8 +31,6 @@ pub enum Format {
     G8R8G8B8Unorm = 69,
     Bc1Unorm = 71,
     Bc1UnormSrgb = 72,
-    Bc2Unorm = 74,
-    Bc2UnormSrgb = 75,
     Bc3Unorm = 77,
     Bc3UnormSrgb = 78,
     Bc4Unorm = 80,
@@ -46,8 +44,6 @@ pub enum Format {
     R10G10B10XrBiasA2Unorm = 89,
     Bgra8UnormSrgb = 91,
     Bgrx8UnormSrgb = 93,
-    Bc6hUf16 = 95,
-    Bc6hSf16 = 96,
     Bc7Unorm = 98,
     Bc7UnormSrgb = 99,
     Ayuv = 100,
@@ -100,8 +96,6 @@ impl Format {
             69 => Self::G8R8G8B8Unorm,
             70 | 71 => Self::Bc1Unorm,
             72 => Self::Bc1UnormSrgb,
-            73 | 74 => Self::Bc2Unorm,
-            75 => Self::Bc2UnormSrgb,
             76 | 77 => Self::Bc3Unorm,
             78 => Self::Bc3UnormSrgb,
             79 | 80 => Self::Bc4Unorm,
@@ -115,8 +109,6 @@ impl Format {
             89 => Self::R10G10B10XrBiasA2Unorm,
             91 => Self::Bgra8UnormSrgb,
             93 => Self::Bgrx8UnormSrgb,
-            94 | 95 => Self::Bc6hUf16,
-            96 => Self::Bc6hSf16,
             97 | 98 => Self::Bc7Unorm,
             99 => Self::Bc7UnormSrgb,
             100 => Self::Ayuv,
@@ -147,16 +139,12 @@ impl Format {
             I::Bgra4Unorm => Self::B4G4R4A4Unorm,
             I::BC1RgbaUnorm => Self::Bc1Unorm,
             I::BC1RgbaUnormSrgb => Self::Bc1UnormSrgb,
-            I::BC2RgbaUnorm => Self::Bc2Unorm,
-            I::BC2RgbaUnormSrgb => Self::Bc2UnormSrgb,
             I::BC3RgbaUnorm => Self::Bc3Unorm,
             I::BC3RgbaUnormSrgb => Self::Bc3UnormSrgb,
             I::BC4RUnorm => Self::Bc4Unorm,
             I::BC4RSnorm => Self::Bc4Snorm,
             I::BC5RgUnorm => Self::Bc5Unorm,
             I::BC5RgSnorm => Self::Bc5Snorm,
-            I::BC6hRgbUfloat => Self::Bc6hUf16,
-            I::BC6hRgbSfloat => Self::Bc6hSf16,
             I::BC7RgbaUnorm => Self::Bc7Unorm,
             I::BC7RgbaUnormSrgb => Self::Bc7UnormSrgb,
             I::Rgba8Snorm => Self::Rgba8Snorm,
@@ -203,16 +191,12 @@ impl Format {
             F::B5G5R5A1Unorm => ImageFormat::Bgr5A1Unorm,
             F::Bc1Unorm => ImageFormat::BC1RgbaUnorm,
             F::Bc1UnormSrgb => ImageFormat::BC1RgbaUnormSrgb,
-            F::Bc2Unorm => ImageFormat::BC2RgbaUnorm,
-            F::Bc2UnormSrgb => ImageFormat::BC2RgbaUnormSrgb,
             F::Bc3Unorm => ImageFormat::BC3RgbaUnorm,
             F::Bc3UnormSrgb => ImageFormat::BC3RgbaUnormSrgb,
             F::Bc4Unorm => ImageFormat::BC4RUnorm,
             F::Bc4Snorm => ImageFormat::BC4RSnorm,
             F::Bc5Unorm => ImageFormat::BC5RgUnorm,
             F::Bc5Snorm => ImageFormat::BC5RgSnorm,
-            F::Bc6hUf16 => ImageFormat::BC6hRgbUfloat,
-            F::Bc6hSf16 => ImageFormat::BC6hRgbSfloat,
             F::Bc7Unorm => ImageFormat::BC7RgbaUnorm,
             F::Bc7UnormSrgb => ImageFormat::BC7RgbaUnormSrgb,
             _ => return None,
@@ -224,16 +208,12 @@ impl Format {
             self,
             Self::Bc1Unorm
                 | Self::Bc1UnormSrgb
-                | Self::Bc2Unorm
-                | Self::Bc2UnormSrgb
                 | Self::Bc3Unorm
                 | Self::Bc3UnormSrgb
                 | Self::Bc4Unorm
                 | Self::Bc4Snorm
                 | Self::Bc5Unorm
                 | Self::Bc5Snorm
-                | Self::Bc6hUf16
-                | Self::Bc6hSf16
                 | Self::Bc7Unorm
                 | Self::Bc7UnormSrgb
         )
@@ -255,8 +235,6 @@ impl Format {
                 | Self::B5G5R5A1Unorm
                 | Self::Bc1Unorm
                 | Self::Bc1UnormSrgb
-                | Self::Bc2Unorm
-                | Self::Bc2UnormSrgb
                 | Self::Bc3Unorm
                 | Self::Bc3UnormSrgb
                 | Self::Bc7Unorm
@@ -270,9 +248,5 @@ impl Format {
 
     pub fn is_bc5(self) -> bool {
         matches!(self, Self::Bc5Unorm | Self::Bc5Snorm)
-    }
-
-    pub fn is_bc6(self) -> bool {
-        matches!(self, Self::Bc6hUf16 | Self::Bc6hSf16)
     }
 }

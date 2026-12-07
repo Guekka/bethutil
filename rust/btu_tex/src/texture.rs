@@ -10,7 +10,7 @@ use image_dds::{
         AlphaMode, Caps2, D3D10ResourceDimension, D3DFormat, Dds, DxgiFormat, FourCC, HeaderFlags,
         NewD3dParams, NewDxgiParams, PixelFormat, PixelFormatFlags,
     },
-    ImageFormat, Surface, SurfaceRgba32Float,
+    ImageFormat, Surface,
 };
 use num_traits::FromPrimitive;
 use rayon::prelude::*;
@@ -164,7 +164,7 @@ impl Texture {
                         .or_else(|| Format::from_image_format(surface.image_format))
                         .unwrap_or(Format::Unknown)
                 };
-                if format == Format::Unknown && raw_format.is_none() {
+                if format == Format::Unknown {
                     opaque_dds_header = Some(raw_header.to_vec());
                 }
                 raw_format.get_or_insert(format as i32);
@@ -183,11 +183,10 @@ impl Texture {
                 // saving them remains possible; processing still reports an
                 // unsupported format when a decoder is required.
                 let format = raw_format.map(Format::from_raw).unwrap_or(Format::Unknown);
-                if raw_format.is_none() {
-                    // Legacy pixel layouts without a DXGI equivalent cannot
-                    // be rebuilt from image_dds metadata. Retain their header
-                    // so load/save still works without claiming they can be
-                    // decoded or transformed.
+                if format == Format::Unknown {
+                    // Unsupported formats are retained as opaque DDS data.
+                    // They can be copied without claiming they can be decoded
+                    // or transformed.
                     opaque_dds_header = Some(raw_header.to_vec());
                 }
                 let layers = if is_cubemap {
@@ -317,10 +316,6 @@ impl Texture {
 
     fn rgba8_surface(&self) -> Result<image_dds::SurfaceRgba8<Vec<u8>>> {
         self.as_surface()?.decode_rgba8().map_err(Into::into)
-    }
-
-    pub(crate) fn rgba32f_surface(&self) -> Result<SurfaceRgba32Float<Vec<f32>>> {
-        self.as_surface()?.decode_rgbaf32().map_err(Into::into)
     }
 
     pub fn mip_data(&self, layer: u32, mip: u32) -> Result<&[u8]> {
@@ -498,11 +493,6 @@ impl Texture {
         if !format_is_compressed(self.raw_format) {
             return Err(TextureError::BadInput);
         }
-        if self.format.is_bc6() {
-            self.data = f32_to_le_bytes(self.rgba32f_surface()?.data);
-            self.set_format(Format::R32G32B32A32Float);
-            return Ok(());
-        }
         let surface = self.rgba8_surface()?;
         match self.format {
             Format::Bc4Unorm => {
@@ -676,10 +666,6 @@ pub fn mip_count(max_dimension: u32) -> u32 {
     u32::BITS - max_dimension.max(1).leading_zeros()
 }
 
-fn f32_to_le_bytes(values: Vec<f32>) -> Vec<u8> {
-    values.into_iter().flat_map(f32::to_le_bytes).collect()
-}
-
 fn legacy_format_as_dxgi(format: D3DFormat) -> Option<i32> {
     Some(match format {
         D3DFormat::A8B8G8R8 => 28,
@@ -694,7 +680,7 @@ fn legacy_format_as_dxgi(format: D3DFormat) -> Option<i32> {
         D3DFormat::L8 => 61,
         D3DFormat::L16 => 56,
         D3DFormat::DXT1 => 71,
-        D3DFormat::DXT2 | D3DFormat::DXT3 => 74,
+        D3DFormat::DXT2 | D3DFormat::DXT3 => return None,
         D3DFormat::DXT4 | D3DFormat::DXT5 => 77,
         D3DFormat::R8G8_B8G8 => 68,
         D3DFormat::G8R8_G8B8 => 69,
@@ -739,14 +725,10 @@ fn image_data_size(format: ImageFormat, width: u32, height: u32, depth: u32) -> 
     use ImageFormat as F;
     let (block_width, block_height, block_depth, block_bytes) = match format {
         F::BC1RgbaUnorm | F::BC1RgbaUnormSrgb | F::BC4RUnorm | F::BC4RSnorm => (4, 4, 1, 8),
-        F::BC2RgbaUnorm
-        | F::BC2RgbaUnormSrgb
-        | F::BC3RgbaUnorm
+        F::BC3RgbaUnorm
         | F::BC3RgbaUnormSrgb
         | F::BC5RgUnorm
         | F::BC5RgSnorm
-        | F::BC6hRgbUfloat
-        | F::BC6hRgbSfloat
         | F::BC7RgbaUnorm
         | F::BC7RgbaUnormSrgb => (4, 4, 1, 16),
         _ => (1, 1, 1, format_bytes_per_pixel(format)?),
@@ -929,7 +911,6 @@ fn legacy_dds_format(format: Format) -> Option<D3DFormat> {
         F::Rgba8Unorm => D3DFormat::A8B8G8R8,
         F::R8Unorm => D3DFormat::L8,
         F::Bc1Unorm => D3DFormat::DXT1,
-        F::Bc2Unorm => D3DFormat::DXT3,
         F::Bc3Unorm => D3DFormat::DXT5,
         F::Bc4Unorm => D3DFormat::DXT1,
         F::Bc5Unorm => D3DFormat::DXT5,
@@ -1059,47 +1040,6 @@ mod tests {
     }
 
     #[test]
-    fn bc6h_decompression_and_recompression_preserve_hdr_range() {
-        let mut texture = Texture::create(TextureInfo {
-            width: 4,
-            height: 4,
-            depth: 1,
-            array_size: 1,
-            mip_levels: 1,
-            format: Format::R32G32B32A32Float as i32,
-            ..TextureInfo::default()
-        })
-        .unwrap();
-        for pixel in texture.data.chunks_exact_mut(16) {
-            pixel[..4].copy_from_slice(&4.0f32.to_le_bytes());
-            pixel[4..8].copy_from_slice(&2.0f32.to_le_bytes());
-            pixel[8..12].copy_from_slice(&1.0f32.to_le_bytes());
-            pixel[12..16].copy_from_slice(&1.0f32.to_le_bytes());
-        }
-
-        texture.convert(Format::Bc6hUf16).unwrap();
-        texture.decompress().unwrap();
-        assert_eq!(texture.format, Format::R32G32B32A32Float);
-        assert!(rgba32f_red_max(&texture) > 1.0);
-
-        texture.resize(2, 2).unwrap();
-        assert_eq!(texture.format, Format::R32G32B32A32Float);
-        assert!(rgba32f_red_max(&texture) > 1.0);
-
-        texture.convert(Format::Bc6hUf16).unwrap();
-        texture.decompress().unwrap();
-        assert!(rgba32f_red_max(&texture) > 1.0);
-    }
-
-    fn rgba32f_red_max(texture: &Texture) -> f32 {
-        texture
-            .data
-            .chunks_exact(16)
-            .map(|pixel| f32::from_le_bytes(pixel[..4].try_into().unwrap()))
-            .fold(f32::NEG_INFINITY, f32::max)
-    }
-
-    #[test]
     fn legacy_compatible_formats_use_directxtex_style_headers() {
         use image_dds::ddsfile::{FourCC as DdsFourCC, PixelFormatFlags};
 
@@ -1114,11 +1054,6 @@ mod tests {
                 Format::Bc1Unorm,
                 PixelFormatFlags::FOURCC,
                 Some(DdsFourCC::DXT1),
-            ),
-            (
-                Format::Bc2Unorm,
-                PixelFormatFlags::FOURCC,
-                Some(DdsFourCC::DXT3),
             ),
             (
                 Format::Bc3Unorm,
