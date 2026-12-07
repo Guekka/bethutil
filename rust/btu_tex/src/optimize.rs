@@ -252,7 +252,6 @@ fn can_encode_bc5_normal(current_format: i32) -> bool {
             | Format::R16G16B16A16Unorm
             | Format::Rgba8Unorm
             | Format::Bc1Unorm
-            | Format::Bc2Unorm
             | Format::Bc3Unorm
             | Format::Bc5Unorm
             | Format::Bgra8Unorm
