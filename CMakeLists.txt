@@ -31,8 +31,3 @@ option(BETHUTIL_BUILD_DOCS "whether we should build documentation" OFF)
 if("${BETHUTIL_BUILD_DOCS}")
   add_subdirectory(docs)
 endif()
-
-option(BETHUTIL_BUILD_BENCHMARKS "whether to build optional benchmarks" OFF)
-if("${BETHUTIL_BUILD_BENCHMARKS}")
-  add_subdirectory(benchmarks/tex)
-endif()
