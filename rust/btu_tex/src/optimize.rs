@@ -3,10 +3,7 @@ use crate::{
         compute_resize_dimension, compute_resize_dimension_ratio, is_pow2, optimal_mip_count,
         Dimension, ResizeRatio,
     },
-    formats::{
-        format_has_alpha, format_is_compressed, guess_best_format, BestFormatFor,
-        GuessBestFormatArgs,
-    },
+    formats::{format_has_alpha, format_is_compressed, BestFormatFor},
     Format, Game, Texture, TextureError,
 };
 use image_dds::ddsfile::AlphaMode;
@@ -69,9 +66,9 @@ impl Settings {
             ],
             output_format: BestFormatFor {
                 uncompressed: Format::B8G8R8A8_UNorm,
-                uncompressed_without_alpha: Format::R8G8B8A8_UNorm,
+                uncompressed_opaque: Format::R8G8B8A8_UNorm,
                 compressed: Format::BC3_UNorm,
-                compressed_without_alpha: Format::BC1_UNorm,
+                compressed_opaque: Format::BC1_UNorm,
             },
             landscape_textures: Vec::new(),
         };
@@ -88,7 +85,7 @@ impl Settings {
                 Format::B8G8R8X8_UNorm,
             ];
             settings.output_format.compressed = Format::BC7_UNorm;
-            settings.output_format.compressed_without_alpha = Format::BC7_UNorm;
+            settings.output_format.compressed_opaque = Format::BC7_UNorm;
         }
 
         settings
@@ -196,15 +193,15 @@ fn best_output_format(
     settings: &Settings,
     force_alpha: bool,
 ) -> Format {
-    guess_best_format(
-        current_format,
-        settings.output_format,
-        GuessBestFormatArgs {
-            opaque_alpha,
-            allow_compressed: settings.compress && can_be_compressed(dim),
-            force_alpha,
-        },
-    )
+    let compressed_output =
+        format_is_compressed(current_format) || (settings.compress && can_be_compressed(dim));
+    let needs_alpha = !opaque_alpha || force_alpha;
+    match (compressed_output, needs_alpha) {
+        (true, true) => settings.output_format.compressed,
+        (true, false) => settings.output_format.compressed_opaque,
+        (false, true) => settings.output_format.uncompressed,
+        (false, false) => settings.output_format.uncompressed_opaque,
+    }
 }
 
 fn can_be_compressed(dim: Dimension) -> bool {
@@ -296,9 +293,9 @@ mod tests {
         settings.use_format_whitelist = false;
         settings.output_format = BestFormatFor {
             uncompressed: Format::R8G8B8A8_UNorm,
-            uncompressed_without_alpha: Format::R8G8B8A8_UNorm,
+            uncompressed_opaque: Format::R8G8B8A8_UNorm,
             compressed: Format::BC7_UNorm,
-            compressed_without_alpha: Format::BC5_UNorm,
+            compressed_opaque: Format::BC5_UNorm,
         };
         settings
     }
@@ -309,7 +306,7 @@ mod tests {
         assert!(sse.compress);
         assert_eq!(sse.output_format.compressed, Format::BC7_UNorm);
         assert_eq!(
-            sse.output_format.compressed_without_alpha,
+            sse.output_format.compressed_opaque,
             Format::BC7_UNorm
         );
         assert_eq!(

@@ -206,9 +206,9 @@ fn legacy_optimize_pipeline_output_remains_compatible() {
     let mut settings = Settings::for_game(Game::Sse);
     settings.output_format = BestFormatFor {
         uncompressed: Format::B8G8R8A8_UNorm,
-        uncompressed_without_alpha: Format::R8G8B8A8_UNorm,
+        uncompressed_opaque: Format::R8G8B8A8_UNorm,
         compressed: Format::BC7_UNorm,
-        compressed_without_alpha: Format::BC1_UNorm,
+        compressed_opaque: Format::BC1_UNorm,
     };
     settings.use_format_whitelist = true;
     settings.allowed_formats = vec![Format::BC7_UNorm, Format::R8G8B8A8_UNorm];

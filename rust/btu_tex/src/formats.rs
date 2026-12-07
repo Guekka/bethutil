@@ -19,27 +19,20 @@ pub enum TextureType {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BestFormatFor {
     pub uncompressed: Format,
-    pub uncompressed_without_alpha: Format,
+    pub uncompressed_opaque: Format,
     pub compressed: Format,
-    pub compressed_without_alpha: Format,
+    pub compressed_opaque: Format,
 }
 
 impl Default for BestFormatFor {
     fn default() -> Self {
         Self {
             uncompressed: Format::Unknown,
-            uncompressed_without_alpha: Format::Unknown,
+            uncompressed_opaque: Format::Unknown,
             compressed: Format::Unknown,
-            compressed_without_alpha: Format::Unknown,
+            compressed_opaque: Format::Unknown,
         }
     }
-}
-
-#[derive(Clone, Copy, Debug, Default)]
-pub struct GuessBestFormatArgs {
-    pub opaque_alpha: bool,
-    pub allow_compressed: bool,
-    pub force_alpha: bool,
 }
 
 pub fn guess_texture_type(path: &[u8]) -> Option<TextureType> {
@@ -123,21 +116,6 @@ pub fn format_has_alpha(format: Format) -> bool {
             | Format::Y410
             | Format::Y416
     )
-}
-
-pub fn guess_best_format(
-    current_format: Format,
-    formats: BestFormatFor,
-    guess: GuessBestFormatArgs,
-) -> Format {
-    let compressed = guess.allow_compressed || format_is_compressed(current_format);
-    let alpha = !guess.opaque_alpha || guess.force_alpha;
-    match (compressed, alpha) {
-        (true, true) => formats.compressed,
-        (true, false) => formats.compressed_without_alpha,
-        (false, true) => formats.uncompressed,
-        (false, false) => formats.uncompressed_without_alpha,
-    }
 }
 
 #[cfg(test)]
