@@ -131,6 +131,7 @@ dependencies = [
  "num-traits",
  "rayon",
  "texture-compressor",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

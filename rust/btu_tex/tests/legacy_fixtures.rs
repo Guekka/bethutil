@@ -58,7 +58,7 @@ fn assert_same_layout_except_format(left: &Texture, right: &Texture) {
 
 fn mip_has_transparency(texture: &Texture, mip: u32) -> bool {
     let info = texture.info();
-    let layers = info.array_size * if info.is_cubemap != 0 { 6 } else { 1 };
+    let layers = info.array_size * if info.is_cubemap { 6 } else { 1 };
     (0..layers).any(|layer| {
         texture
             .mip_rgba8(layer, mip)
@@ -240,7 +240,8 @@ fn legacy_optimize_pipeline_output_remains_compatible() {
         let source_lower_mips_have_alpha =
             (1..texture.mip_levels).any(|mip| mip_has_transparency(&texture, mip));
         let path_bytes = input_path.to_string_lossy();
-        let steps = compute_texture_steps(&texture, path_bytes.as_bytes(), &settings);
+        let steps = compute_texture_steps(&texture, path_bytes.as_bytes(), &settings)
+            .expect("plan optimize pipeline");
         let rebuilds_mips = steps.resize.is_some() || steps.mipmaps;
         optimize_texture(&mut texture, steps).expect("run optimize pipeline");
         let expected = Texture::load(&expected_path).expect("load optimize expected output");

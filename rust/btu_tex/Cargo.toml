@@ -12,3 +12,4 @@ libc = "0.2"
 num-traits = "0.2"
 rayon = "1.12"
 texture-compressor = { version = "0.2.4", features = ["parallel"] }
+thiserror = "2"
