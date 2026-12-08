@@ -85,6 +85,13 @@ impl Default for TextureInfo {
 }
 
 #[derive(Debug, PartialEq, Eq)]
+struct PreservedDdsHeader {
+    bytes: Vec<u8>,
+    info: TextureInfo,
+    resource_dimension: D3D10ResourceDimension,
+}
+
+#[derive(Debug, PartialEq, Eq)]
 pub struct Texture {
     pub width: u32,
     pub height: u32,
@@ -96,7 +103,13 @@ pub struct Texture {
     pub is_cubemap: bool,
     pub data: Vec<u8>,
     resource_dimension: D3D10ResourceDimension,
-    preserved_dds_header: Option<Vec<u8>>,
+    preserved_dds_header: Option<PreservedDdsHeader>,
+}
+
+impl PreservedDdsHeader {
+    fn matches(&self, texture: &Texture) -> bool {
+        self.info == texture.info() && self.resource_dimension == texture.resource_dimension
+    }
 }
 
 impl Texture {
@@ -160,7 +173,7 @@ impl Texture {
             .or_else(|| legacy_luminance_format(dds));
         let header_len = if dds.header10.is_some() { 148 } else { 128 };
         let raw_header = bytes.get(..header_len).ok_or(TextureError::ReadFailure)?;
-        let mut preserved_dds_header =
+        let mut preserved_header =
             (legacy_format == Some(D3DFormat::DXT3)).then(|| raw_header.to_vec());
         let mut data = dds.data.clone();
 
@@ -178,8 +191,8 @@ impl Texture {
                         .or_else(|| Format::from_image_format(surface.image_format))
                         .unwrap_or(Format::Unknown)
                 };
-                if format == Format::Unknown {
-                    preserved_dds_header.get_or_insert_with(|| raw_header.to_vec());
+                if format.image_format().is_none() {
+                    preserved_header.get_or_insert_with(|| raw_header.to_vec());
                 }
                 (
                     surface.width,
@@ -195,7 +208,7 @@ impl Texture {
                 // formats image_dds cannot read as a Surface. A recognized
                 // format can still be processed if its ImageFormat is known.
                 let format = dds_format.unwrap_or(Format::Unknown);
-                preserved_dds_header.get_or_insert_with(|| raw_header.to_vec());
+                preserved_header.get_or_insert_with(|| raw_header.to_vec());
                 let layers = if is_cubemap {
                     dds.get_num_array_layers().max(1).saturating_mul(6)
                 } else {
@@ -223,7 +236,7 @@ impl Texture {
                 }
             });
 
-        Ok(Self {
+        let mut texture = Self {
             width,
             height,
             depth,
@@ -234,8 +247,16 @@ impl Texture {
             is_cubemap,
             data,
             resource_dimension,
-            preserved_dds_header,
-        })
+            preserved_dds_header: None,
+        };
+        if let Some(bytes) = preserved_header {
+            texture.preserved_dds_header = Some(PreservedDdsHeader {
+                bytes,
+                info: texture.info(),
+                resource_dimension: texture.resource_dimension,
+            });
+        }
+        Ok(texture)
     }
 
     pub fn create(info: TextureInfo) -> Result<Self> {
@@ -304,6 +325,13 @@ impl Texture {
     fn set_format(&mut self, format: Format) {
         self.format = format;
         self.preserved_dds_header = None;
+    }
+
+    fn preserved_header(&self) -> Option<&[u8]> {
+        self.preserved_dds_header
+            .as_ref()
+            .filter(|header| header.matches(self))
+            .map(|header| header.bytes.as_slice())
     }
 
     fn as_surface(&self) -> Result<Surface<&[u8]>> {
@@ -397,7 +425,7 @@ impl Texture {
 
     pub fn to_dds(&self) -> Result<Dds> {
         validate_layout(self.width, self.height, self.depth, self.mip_levels)?;
-        if let Some(header) = &self.preserved_dds_header {
+        if let Some(header) = self.preserved_header() {
             let size = header
                 .len()
                 .checked_add(self.data.len())
@@ -464,7 +492,7 @@ impl Texture {
 
     pub fn to_bytes(&self) -> Result<Vec<u8>> {
         validate_layout(self.width, self.height, self.depth, self.mip_levels)?;
-        if let Some(header) = &self.preserved_dds_header {
+        if let Some(header) = self.preserved_header() {
             let size = header
                 .len()
                 .checked_add(self.data.len())
@@ -570,20 +598,20 @@ impl Texture {
         if !self.format.has_alpha() {
             return Err(TextureError::BadInput);
         }
-        if self.alpha_mode != AlphaMode::Unknown {
-            self.alpha_mode = AlphaMode::Straight;
-        }
         if self.format == Format::A8Unorm {
             self.data.fill(0);
             self.set_format(Format::A8Unorm);
-            return Ok(());
+        } else {
+            let mut surface = self.rgba8_surface()?;
+            for pixel in surface.data.chunks_exact_mut(4) {
+                pixel[3] = 0;
+            }
+            self.data = surface.data;
+            self.set_format(Format::Rgba8Unorm);
         }
-        let mut surface = self.rgba8_surface()?;
-        for pixel in surface.data.chunks_exact_mut(4) {
-            pixel[3] = 0;
+        if self.alpha_mode != AlphaMode::Unknown {
+            self.alpha_mode = AlphaMode::Straight;
         }
-        self.data = surface.data;
-        self.set_format(Format::Rgba8Unorm);
         Ok(())
     }
 
@@ -1409,6 +1437,33 @@ mod tests {
     }
 
     #[test]
+    fn failed_transparent_alpha_keeps_original_metadata() {
+        let mut dds = Dds::new_dxgi(NewDxgiParams {
+            height: 4,
+            width: 4,
+            depth: None,
+            format: DxgiFormat::R8G8B8A8_UNorm,
+            mipmap_levels: None,
+            array_layers: None,
+            caps2: None,
+            is_cubemap: false,
+            resource_dimension: D3D10ResourceDimension::Texture2D,
+            alpha_mode: AlphaMode::Opaque,
+        })
+        .unwrap();
+        dds.data.truncate(4);
+        let mut input = Cursor::new(Vec::new());
+        dds.write(&mut input).unwrap();
+        let mut texture = Texture::from_bytes(&input.into_inner()).unwrap();
+
+        assert_eq!(
+            texture.make_transparent_alpha(),
+            Err(TextureError::BadInput)
+        );
+        assert_eq!(texture.alpha_mode, AlphaMode::Opaque);
+    }
+
+    #[test]
     fn legacy_compatible_formats_use_directxtex_style_headers() {
         use image_dds::ddsfile::{FourCC as DdsFourCC, PixelFormatFlags};
 
@@ -1602,10 +1657,17 @@ mod tests {
         dds.write(&mut input).unwrap();
         let original = input.into_inner();
 
-        let texture = Texture::from_bytes(&original).unwrap();
+        let mut texture = Texture::from_bytes(&original).unwrap();
         assert_eq!(texture.format, Format::Bc2Unorm);
         assert_eq!(texture.mip_rgba8(0, 0).unwrap().len(), 4 * 4 * 4);
         assert_eq!(texture.to_bytes().unwrap(), original);
+
+        texture.alpha_mode = AlphaMode::Straight;
+        let edited = texture.to_bytes().unwrap();
+        let edited_dds = Dds::read(&mut Cursor::new(&edited)).unwrap();
+        assert!(edited_dds.header10.is_some());
+        let roundtrip = Texture::from_bytes(&edited).unwrap();
+        assert_eq!(roundtrip.alpha_mode, AlphaMode::Straight);
     }
 
     #[test]

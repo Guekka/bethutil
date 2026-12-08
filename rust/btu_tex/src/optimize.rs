@@ -178,7 +178,8 @@ pub fn compute_texture_steps(
     result.mipmaps =
         (settings.mipmaps && !optimal_mips) || (info.mip_levels > 1 && result.resize.is_some());
     let landscape_texture = settings.game == Game::Sse && is_landscape_texture(path, settings);
-    if info.format == Format::Unknown
+    if info.format.image_format().is_none()
+        && !info.format.is_compressed()
         && !result.convert
         && result.resize.is_none()
         && !result.mipmaps
@@ -396,36 +397,43 @@ mod tests {
 
         use image_dds::ddsfile::{D3D10ResourceDimension, Dds, DxgiFormat, NewDxgiParams};
 
-        let dds = Dds::new_dxgi(NewDxgiParams {
-            height: 4,
-            width: 4,
-            depth: None,
-            format: DxgiFormat::R8G8B8A8_UInt,
-            mipmap_levels: None,
-            array_layers: None,
-            caps2: None,
-            is_cubemap: false,
-            resource_dimension: D3D10ResourceDimension::Texture2D,
-            alpha_mode: AlphaMode::Unknown,
-        })
-        .unwrap();
-        let mut input = Cursor::new(Vec::new());
-        dds.write(&mut input).unwrap();
-        let original = input.into_inner();
-        let mut texture = Texture::from_bytes(&original).unwrap();
         let mut settings = Settings::for_game(Game::Custom);
         settings.mipmaps = false;
         settings.use_format_whitelist = false;
 
-        let steps =
-            compute_texture_steps(&texture, Path::new("unsupported.dds"), &settings).unwrap();
-        assert_eq!(steps.best_format, Format::Unknown);
-        assert!(!steps.convert);
-        assert_eq!(steps.resize, None);
-        assert!(!steps.mipmaps);
+        for (dxgi_format, expected_format) in [
+            (DxgiFormat::R8G8B8A8_UInt, Format::Unknown),
+            (DxgiFormat::AYUV, Format::Ayuv),
+        ] {
+            let dds = Dds::new_dxgi(NewDxgiParams {
+                height: 4,
+                width: 4,
+                depth: None,
+                format: dxgi_format,
+                mipmap_levels: None,
+                array_layers: None,
+                caps2: None,
+                is_cubemap: false,
+                resource_dimension: D3D10ResourceDimension::Texture2D,
+                alpha_mode: AlphaMode::Unknown,
+            })
+            .unwrap();
+            let mut input = Cursor::new(Vec::new());
+            dds.write(&mut input).unwrap();
+            let original = input.into_inner();
+            let mut texture = Texture::from_bytes(&original).unwrap();
+            assert_eq!(texture.format, expected_format);
 
-        optimize_texture(&mut texture, steps).unwrap();
-        assert_eq!(texture.to_bytes().unwrap(), original);
+            let steps =
+                compute_texture_steps(&texture, Path::new("unsupported.dds"), &settings).unwrap();
+            assert_eq!(steps.best_format, expected_format);
+            assert!(!steps.convert);
+            assert_eq!(steps.resize, None);
+            assert!(!steps.mipmaps);
+
+            optimize_texture(&mut texture, steps).unwrap();
+            assert_eq!(texture.to_bytes().unwrap(), original);
+        }
     }
 
     #[test]
