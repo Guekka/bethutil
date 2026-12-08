@@ -6,7 +6,7 @@ edition = "2021"
 [dependencies]
 fast_image_resize = { version = "5.5", features = ["rayon"] }
 image = { version = "0.25", default-features = false, features = ["tga"] }
-image_dds = { version = "0.7.2", default-features = false, features = ["ddsfile", "image"] }
+image_dds = { git = "https://github.com/Guekka/image_dds", rev = "99e72e8f24a2088c1c33e417bc1218ed2118f4eb", default-features = false, features = ["ddsfile", "image"] }
 libc = "0.2"
 num-traits = "0.2"
 rayon = "1.12"

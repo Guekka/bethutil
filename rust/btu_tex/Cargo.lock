@@ -116,8 +116,7 @@ dependencies = [
 [[package]]
 name = "bcdec_rs"
 version = "0.2.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8d521509f38a9ab0fce76656a0416161ee5d42c1eab6672b958391e2ac7a0e31"
+source = "git+https://github.com/Guekka/image_dds?rev=99e72e8f24a2088c1c33e417bc1218ed2118f4eb#99e72e8f24a2088c1c33e417bc1218ed2118f4eb"
 
 [[package]]
 name = "bethutil_tex"
@@ -394,8 +393,7 @@ dependencies = [
 [[package]]
 name = "image_dds"
 version = "0.7.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c3388630ed66c07107145ac5b13c804261f18d5daf0dd2699481888aba16cd38"
+source = "git+https://github.com/Guekka/image_dds?rev=99e72e8f24a2088c1c33e417bc1218ed2118f4eb#99e72e8f24a2088c1c33e417bc1218ed2118f4eb"
 dependencies = [
  "bcdec_rs",
  "bytemuck",

@@ -7,7 +7,7 @@ pub mod texture;
 mod texture_compressor_backend;
 
 pub use common::{NormalizedPath, MESHES_PREFIX, TEXTURES_PREFIX};
-pub use format::Format;
+pub use format::{Format, FormatExt};
 pub use game::Game;
 pub use optimize::{
     compute_texture_steps, guess_texture_type, optimize_texture, BestFormatFor, OptimizationSteps,
