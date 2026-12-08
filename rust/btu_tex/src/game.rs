@@ -1,5 +1,5 @@
 /// A Bethesda game profile used to choose texture optimization defaults.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Game {
     Tes3,
     Tes4,
@@ -9,4 +9,10 @@ pub enum Game {
     Fo4,
     Starfield,
     Custom,
+}
+
+impl Game {
+    pub const fn uses_modern_texture_formats(self) -> bool {
+        matches!(self, Self::Sse | Self::Fo4 | Self::Starfield)
+    }
 }

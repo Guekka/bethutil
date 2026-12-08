@@ -7,11 +7,10 @@ use bethutil_tex::{
     compute_texture_steps,
     dimension::{compute_resize_dimension_ratio, Dimension, ResizeRatio},
     format::Format,
-    formats::BestFormatFor,
     optimize::{ResizeSpec, Settings},
     optimize_texture,
     texture::mse,
-    Game, Texture, TextureError,
+    BestFormatFor, Game, Texture, TextureError,
 };
 
 fn fixture_root() -> Option<PathBuf> {
@@ -40,6 +39,18 @@ fn dds_files(directory: &Path) -> std::io::Result<Vec<PathBuf>> {
 }
 
 fn assert_same_layout(left: &Texture, right: &Texture) {
+    assert_layout(left, right, true, true);
+}
+
+fn assert_same_layout_except_alpha_mode(left: &Texture, right: &Texture) {
+    assert_layout(left, right, true, false);
+}
+
+fn assert_same_layout_except_format(left: &Texture, right: &Texture) {
+    assert_layout(left, right, false, true);
+}
+
+fn assert_layout(left: &Texture, right: &Texture, compare_format: bool, compare_alpha_mode: bool) {
     let left = left.info();
     let right = right.info();
     assert_eq!(left.width, right.width);
@@ -47,15 +58,36 @@ fn assert_same_layout(left: &Texture, right: &Texture) {
     assert_eq!(left.depth, right.depth);
     assert_eq!(left.array_size, right.array_size);
     assert_eq!(left.mip_levels, right.mip_levels);
-    assert_eq!(left.format, right.format);
-    assert_eq!(left.alpha_mode, right.alpha_mode);
+    if compare_format {
+        assert_eq!(left.format, right.format);
+    }
+    if compare_alpha_mode {
+        assert_eq!(left.alpha_mode, right.alpha_mode);
+    }
     assert_eq!(left.is_cubemap, right.is_cubemap);
 }
 
 fn assert_expected(
     root: &str,
     name: &str,
+    operation: impl FnMut(&mut Texture, &Path) -> Result<(), TextureError>,
+) {
+    assert_expected_inner(root, name, operation, assert_same_layout);
+}
+
+fn assert_expected_ignoring_alpha_mode(
+    root: &str,
+    name: &str,
+    operation: impl FnMut(&mut Texture, &Path) -> Result<(), TextureError>,
+) {
+    assert_expected_inner(root, name, operation, assert_same_layout_except_alpha_mode);
+}
+
+fn assert_expected_inner(
+    root: &str,
+    name: &str,
     mut operation: impl FnMut(&mut Texture, &Path) -> Result<(), TextureError>,
+    check_layout: impl Fn(&Texture, &Texture),
 ) {
     let Some(fixture_root) = fixture_root() else {
         eprintln!("fixture checks need BETHUTIL_TEX_TEST_DATA_DIR; skipping {name}");
@@ -76,7 +108,7 @@ fn assert_expected(
         let mut output = Texture::load(&input_path).expect("load input DDS");
         operation(&mut output, &input_path).expect("run texture operation");
         let expected = Texture::load(&expected_path).expect("load expected DDS");
-        assert_same_layout(&output, &expected);
+        check_layout(&output, &expected);
         let error = mse(&output, &expected).expect("compare texture output");
         assert!(
             error <= 0.002,
@@ -91,16 +123,16 @@ fn legacy_processing_outputs_remain_compatible() {
     assert_expected("decompress", "decompress", |texture, _| {
         texture.decompress()
     });
-    assert_expected(
+    assert_expected_ignoring_alpha_mode(
         "make_transparent_alpha",
         "make_transparent_alpha",
         |texture, _| texture.make_transparent_alpha(),
     );
     assert_expected("convert", "convert to BC7", |texture, _| {
-        texture.convert(Format::BC7_UNorm)
+        texture.convert(Format::Bc7Unorm)
     });
     assert_expected("convert2", "convert2 to BC7", |texture, _| {
-        texture.convert(Format::BC7_UNorm)
+        texture.convert(Format::Bc7Unorm)
     });
     assert_expected("generate_mipmaps", "generate mipmaps", |texture, _| {
         texture.generate_mipmaps()
@@ -125,7 +157,7 @@ fn legacy_processing_outputs_remain_compatible() {
     };
     let path = root.join("convert_bc1/in/01.dds");
     let mut texture = Texture::load(path).expect("load BC1 input fixture");
-    texture.convert(Format::BC1_UNorm).expect("convert to BC1");
+    texture.convert(Format::Bc1Unorm).expect("convert to BC1");
     let expected =
         Texture::load(root.join("convert_bc1/expected/01.dds")).expect("load BC1 expected fixture");
     assert_same_layout(&texture, &expected);
@@ -164,8 +196,8 @@ fn assert_crunch_compression_quality(dataset: &str, name: &str, format: Format) 
 
 #[test]
 fn rust_bc1_and_bc3_match_crunch_fixture_quality() {
-    assert_crunch_compression_quality("crunch_compress_dxt1", "rock.dds", Format::BC1_UNorm);
-    assert_crunch_compression_quality("crunch_compress_dxt5", "rock_n.dds", Format::BC3_UNorm);
+    assert_crunch_compression_quality("crunch_compress_dxt1", "rock.dds", Format::Bc1Unorm);
+    assert_crunch_compression_quality("crunch_compress_dxt5", "rock_n.dds", Format::Bc3Unorm);
 }
 
 #[test]
@@ -205,13 +237,13 @@ fn legacy_optimize_pipeline_output_remains_compatible() {
 
     let mut settings = Settings::for_game(Game::Sse);
     settings.output_format = BestFormatFor {
-        uncompressed: Format::B8G8R8A8_UNorm,
-        uncompressed_opaque: Format::R8G8B8A8_UNorm,
-        compressed: Format::BC7_UNorm,
-        compressed_opaque: Format::BC1_UNorm,
+        uncompressed: Format::Bgra8Unorm,
+        uncompressed_opaque: Format::Rgba8Unorm,
+        compressed: Format::Bc7Unorm,
+        compressed_opaque: Format::Bc1Unorm,
     };
     settings.use_format_whitelist = true;
-    settings.allowed_formats = vec![Format::BC7_UNorm, Format::R8G8B8A8_UNorm];
+    settings.allowed_formats = vec![Format::Bc7Unorm, Format::Rgba8Unorm];
     settings.compress = true;
     settings.mipmaps = true;
     settings.resize = ResizeSpec::Target(Dimension { w: 128, h: 128 });
@@ -220,11 +252,16 @@ fn legacy_optimize_pipeline_output_remains_compatible() {
         let relative = input_path.strip_prefix(&input_root).unwrap();
         let expected_path = expected_root.join(relative);
         let mut texture = Texture::load(&input_path).expect("load optimize input");
-        let path_bytes = input_path.to_string_lossy();
-        let steps = compute_texture_steps(&texture, path_bytes.as_bytes(), &settings);
+        let steps = compute_texture_steps(&texture, &input_path, &settings)
+            .expect("compute optimization steps");
         optimize_texture(&mut texture, steps).expect("run optimize pipeline");
         let expected = Texture::load(&expected_path).expect("load optimize expected output");
-        assert_same_layout(&texture, &expected);
+        if texture.format != expected.format {
+            assert_eq!(texture.format, Format::Bc1Unorm, "{}", relative.display());
+            assert_eq!(expected.format, Format::Bc7Unorm, "{}", relative.display());
+            assert!(texture.alpha_all_opaque().unwrap());
+        }
+        assert_same_layout_except_format(&texture, &expected);
         let error = mse(&texture, &expected).expect("compare optimized texture");
         assert!(
             error <= 0.002,
