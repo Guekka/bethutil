@@ -135,7 +135,7 @@ impl Texture {
             .map_err(|_| TextureError::ReadFailure)?;
             format = Format::Rgba8Unorm;
             (decoded, None)
-        } else if can_process && format != Format::Unknown {
+        } else if can_process {
             (data, None)
         } else {
             (data, Some(raw_header.to_vec()))
@@ -377,10 +377,7 @@ fn array_layers(header: &Header, is_cubemap: bool) -> u32 {
 }
 
 fn format_from_dds_format(format: DdsFormat) -> Option<Format> {
-    DxgiFormat::try_from(format)
-        .ok()
-        .and_then(Format::from_dxgi)
-        .filter(|format| *format != Format::Unknown)
+    DxgiFormat::try_from(format).ok().map(Format::from_dxgi)
 }
 
 fn legacy_fourcc_format(four_cc: FourCC) -> Option<(Format, DdsFormat)> {
@@ -405,7 +402,7 @@ fn format_from_header(header: &Header) -> Option<(Format, Option<DdsFormat>, boo
 
     match header {
         Header::Dx10(dx10) => {
-            let format = Format::from_dxgi(dx10.dxgi_format).unwrap_or(Format::Unknown);
+            let format = Format::from_dxgi(dx10.dxgi_format);
             let decode_format = format.dds_format();
             Some((format, decode_format, false))
         }

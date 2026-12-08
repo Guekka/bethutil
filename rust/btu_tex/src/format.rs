@@ -1,169 +1,140 @@
+use ::dds::header::DxgiFormat;
+
 mod dds;
-mod dxgi;
 
 #[cfg(test)]
 mod tests;
 
-/// A texture format recognized by bethutil-tex.
+/// A texture format with its exact DXGI identity.
 ///
-/// Typeless DXGI variants stay distinct so whitelist checks and untouched DDS
-/// roundtrips preserve the format selected by the input file. Operations use
-/// the corresponding typed image format where one is available.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum Format {
-    #[default]
-    Unknown,
-    R32G32B32A32Typeless,
-    R32G32B32A32Float,
-    R32G32B32Typeless,
-    R32G32B32Float,
-    R16G16B16A16Typeless,
-    R16G16B16A16Float,
-    R16G16B16A16Unorm,
-    R16G16B16A16Snorm,
-    R32G32Typeless,
-    R32G32Float,
-    R10G10B10A2Typeless,
-    R10G10B10A2Unorm,
-    R11G11B10Float,
-    Rgba8Typeless,
-    Rgba8Unorm,
-    Rgba8UnormSrgb,
-    Rgba8Snorm,
-    R16G16Typeless,
-    R16G16Float,
-    R16G16Unorm,
-    R16G16Snorm,
-    R32Typeless,
-    R32Float,
-    Rg8Typeless,
-    Rg8Unorm,
-    Rg8Snorm,
-    R16Typeless,
-    R16Float,
-    R16Unorm,
-    R16Snorm,
-    R8Typeless,
-    R8Unorm,
-    R8Snorm,
-    A8Unorm,
-    R9G9B9E5SharedExp,
-    R8G8B8G8Unorm,
-    G8R8G8B8Unorm,
-    Bc1Typeless,
-    Bc1Unorm,
-    Bc1UnormSrgb,
-    Bc2Typeless,
-    Bc2Unorm,
-    Bc2UnormSrgb,
-    Bc3Typeless,
-    Bc3Unorm,
-    Bc3UnormSrgb,
-    Bc4Typeless,
-    Bc4Unorm,
-    Bc4Snorm,
-    Bc5Typeless,
-    Bc5Unorm,
-    Bc5Snorm,
-    B5G6R5Unorm,
-    B5G5R5A1Unorm,
-    Bgra8Typeless,
-    Bgra8Unorm,
-    Bgrx8Typeless,
-    Bgrx8Unorm,
-    R10G10B10XrBiasA2Unorm,
-    Bgra8UnormSrgb,
-    Bgrx8UnormSrgb,
-    Bc6hTypeless,
-    Bc6hUf16,
-    Bc6hSf16,
-    Bc7Typeless,
-    Bc7Unorm,
-    Bc7UnormSrgb,
-    Ayuv,
-    Y410,
-    Y416,
-    Yuy2,
-    Y210,
-    Y216,
-    B4G4R4A4Unorm,
+/// `dds::Format::from_dxgi` normalizes typeless and sRGB variants for decoding.
+/// This wrapper keeps the original DXGI value so DDS roundtrips retain it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Format(DxgiFormat);
+
+impl Default for Format {
+    fn default() -> Self {
+        Self::Unknown
+    }
 }
+
+#[allow(non_upper_case_globals)]
 impl Format {
-    pub const fn is_compressed(self) -> bool {
-        matches!(
-            self,
-            Self::Bc1Typeless
-                | Self::Bc1Unorm
-                | Self::Bc1UnormSrgb
-                | Self::Bc2Typeless
-                | Self::Bc2Unorm
-                | Self::Bc2UnormSrgb
-                | Self::Bc3Typeless
-                | Self::Bc3Unorm
-                | Self::Bc3UnormSrgb
-                | Self::Bc4Typeless
-                | Self::Bc4Unorm
-                | Self::Bc4Snorm
-                | Self::Bc5Typeless
-                | Self::Bc5Unorm
-                | Self::Bc5Snorm
-                | Self::Bc6hTypeless
-                | Self::Bc6hUf16
-                | Self::Bc6hSf16
-                | Self::Bc7Typeless
-                | Self::Bc7Unorm
-                | Self::Bc7UnormSrgb
-        )
+    pub const Unknown: Self = Self(DxgiFormat::UNKNOWN);
+    pub const R32G32B32A32Typeless: Self = Self(DxgiFormat::R32G32B32A32_TYPELESS);
+    pub const R32G32B32A32Float: Self = Self(DxgiFormat::R32G32B32A32_FLOAT);
+    pub const R32G32B32Typeless: Self = Self(DxgiFormat::R32G32B32_TYPELESS);
+    pub const R32G32B32Float: Self = Self(DxgiFormat::R32G32B32_FLOAT);
+    pub const R16G16B16A16Typeless: Self = Self(DxgiFormat::R16G16B16A16_TYPELESS);
+    pub const R16G16B16A16Float: Self = Self(DxgiFormat::R16G16B16A16_FLOAT);
+    pub const R16G16B16A16Unorm: Self = Self(DxgiFormat::R16G16B16A16_UNORM);
+    pub const R16G16B16A16Snorm: Self = Self(DxgiFormat::R16G16B16A16_SNORM);
+    pub const R32G32Typeless: Self = Self(DxgiFormat::R32G32_TYPELESS);
+    pub const R32G32Float: Self = Self(DxgiFormat::R32G32_FLOAT);
+    pub const R10G10B10A2Typeless: Self = Self(DxgiFormat::R10G10B10A2_TYPELESS);
+    pub const R10G10B10A2Unorm: Self = Self(DxgiFormat::R10G10B10A2_UNORM);
+    pub const R11G11B10Float: Self = Self(DxgiFormat::R11G11B10_FLOAT);
+    pub const Rgba8Typeless: Self = Self(DxgiFormat::R8G8B8A8_TYPELESS);
+    pub const Rgba8Unorm: Self = Self(DxgiFormat::R8G8B8A8_UNORM);
+    pub const Rgba8UnormSrgb: Self = Self(DxgiFormat::R8G8B8A8_UNORM_SRGB);
+    pub const Rgba8Snorm: Self = Self(DxgiFormat::R8G8B8A8_SNORM);
+    pub const R16G16Typeless: Self = Self(DxgiFormat::R16G16_TYPELESS);
+    pub const R16G16Float: Self = Self(DxgiFormat::R16G16_FLOAT);
+    pub const R16G16Unorm: Self = Self(DxgiFormat::R16G16_UNORM);
+    pub const R16G16Snorm: Self = Self(DxgiFormat::R16G16_SNORM);
+    pub const R32Typeless: Self = Self(DxgiFormat::R32_TYPELESS);
+    pub const R32Float: Self = Self(DxgiFormat::R32_FLOAT);
+    pub const Rg8Typeless: Self = Self(DxgiFormat::R8G8_TYPELESS);
+    pub const Rg8Unorm: Self = Self(DxgiFormat::R8G8_UNORM);
+    pub const Rg8Snorm: Self = Self(DxgiFormat::R8G8_SNORM);
+    pub const R16Typeless: Self = Self(DxgiFormat::R16_TYPELESS);
+    pub const R16Float: Self = Self(DxgiFormat::R16_FLOAT);
+    pub const R16Unorm: Self = Self(DxgiFormat::R16_UNORM);
+    pub const R16Snorm: Self = Self(DxgiFormat::R16_SNORM);
+    pub const R8Typeless: Self = Self(DxgiFormat::R8_TYPELESS);
+    pub const R8Unorm: Self = Self(DxgiFormat::R8_UNORM);
+    pub const R8Snorm: Self = Self(DxgiFormat::R8_SNORM);
+    pub const A8Unorm: Self = Self(DxgiFormat::A8_UNORM);
+    pub const R9G9B9E5SharedExp: Self = Self(DxgiFormat::R9G9B9E5_SHAREDEXP);
+    pub const R8G8B8G8Unorm: Self = Self(DxgiFormat::R8G8_B8G8_UNORM);
+    pub const G8R8G8B8Unorm: Self = Self(DxgiFormat::G8R8_G8B8_UNORM);
+    pub const Bc1Typeless: Self = Self(DxgiFormat::BC1_TYPELESS);
+    pub const Bc1Unorm: Self = Self(DxgiFormat::BC1_UNORM);
+    pub const Bc1UnormSrgb: Self = Self(DxgiFormat::BC1_UNORM_SRGB);
+    pub const Bc2Typeless: Self = Self(DxgiFormat::BC2_TYPELESS);
+    pub const Bc2Unorm: Self = Self(DxgiFormat::BC2_UNORM);
+    pub const Bc2UnormSrgb: Self = Self(DxgiFormat::BC2_UNORM_SRGB);
+    pub const Bc3Typeless: Self = Self(DxgiFormat::BC3_TYPELESS);
+    pub const Bc3Unorm: Self = Self(DxgiFormat::BC3_UNORM);
+    pub const Bc3UnormSrgb: Self = Self(DxgiFormat::BC3_UNORM_SRGB);
+    pub const Bc4Typeless: Self = Self(DxgiFormat::BC4_TYPELESS);
+    pub const Bc4Unorm: Self = Self(DxgiFormat::BC4_UNORM);
+    pub const Bc4Snorm: Self = Self(DxgiFormat::BC4_SNORM);
+    pub const Bc5Typeless: Self = Self(DxgiFormat::BC5_TYPELESS);
+    pub const Bc5Unorm: Self = Self(DxgiFormat::BC5_UNORM);
+    pub const Bc5Snorm: Self = Self(DxgiFormat::BC5_SNORM);
+    pub const B5G6R5Unorm: Self = Self(DxgiFormat::B5G6R5_UNORM);
+    pub const B5G5R5A1Unorm: Self = Self(DxgiFormat::B5G5R5A1_UNORM);
+    pub const Bgra8Typeless: Self = Self(DxgiFormat::B8G8R8A8_TYPELESS);
+    pub const Bgra8Unorm: Self = Self(DxgiFormat::B8G8R8A8_UNORM);
+    pub const Bgrx8Typeless: Self = Self(DxgiFormat::B8G8R8X8_TYPELESS);
+    pub const Bgrx8Unorm: Self = Self(DxgiFormat::B8G8R8X8_UNORM);
+    pub const R10G10B10XrBiasA2Unorm: Self = Self(DxgiFormat::R10G10B10_XR_BIAS_A2_UNORM);
+    pub const Bgra8UnormSrgb: Self = Self(DxgiFormat::B8G8R8A8_UNORM_SRGB);
+    pub const Bgrx8UnormSrgb: Self = Self(DxgiFormat::B8G8R8X8_UNORM_SRGB);
+    pub const Bc6hTypeless: Self = Self(DxgiFormat::BC6H_TYPELESS);
+    pub const Bc6hUf16: Self = Self(DxgiFormat::BC6H_UF16);
+    pub const Bc6hSf16: Self = Self(DxgiFormat::BC6H_SF16);
+    pub const Bc7Typeless: Self = Self(DxgiFormat::BC7_TYPELESS);
+    pub const Bc7Unorm: Self = Self(DxgiFormat::BC7_UNORM);
+    pub const Bc7UnormSrgb: Self = Self(DxgiFormat::BC7_UNORM_SRGB);
+    pub const Ayuv: Self = Self(DxgiFormat::AYUV);
+    pub const Y410: Self = Self(DxgiFormat::Y410);
+    pub const Y416: Self = Self(DxgiFormat::Y416);
+    pub const Yuy2: Self = Self(DxgiFormat::YUY2);
+    pub const Y210: Self = Self(DxgiFormat::Y210);
+    pub const Y216: Self = Self(DxgiFormat::Y216);
+    pub const B4G4R4A4Unorm: Self = Self(DxgiFormat::B4G4R4A4_UNORM);
+
+    /// Keep a typed DXGI format without translating or normalizing it.
+    pub const fn from_dxgi(value: DxgiFormat) -> Self {
+        Self(value)
+    }
+
+    pub(crate) const fn dxgi_format(self) -> DxgiFormat {
+        self.0
+    }
+
+    /// Return the exact DXGI value, or `None` for the unknown sentinel.
+    pub const fn to_dxgi(self) -> Option<DxgiFormat> {
+        match self.0 {
+            DxgiFormat::UNKNOWN => None,
+            value => Some(value),
+        }
     }
 
     pub const fn has_alpha(self) -> bool {
-        matches!(
-            self,
-            Self::R32G32B32A32Typeless
-                | Self::R32G32B32A32Float
-                | Self::R16G16B16A16Typeless
-                | Self::R16G16B16A16Float
-                | Self::R16G16B16A16Unorm
-                | Self::R16G16B16A16Snorm
-                | Self::R10G10B10A2Typeless
-                | Self::R10G10B10A2Unorm
-                | Self::Rgba8Typeless
-                | Self::Rgba8Unorm
-                | Self::Rgba8UnormSrgb
-                | Self::Rgba8Snorm
-                | Self::A8Unorm
-                | Self::Bc1Typeless
-                | Self::Bc1Unorm
-                | Self::Bc1UnormSrgb
-                | Self::Bc2Typeless
-                | Self::Bc2Unorm
-                | Self::Bc2UnormSrgb
-                | Self::Bc3Typeless
-                | Self::Bc3Unorm
-                | Self::Bc3UnormSrgb
-                | Self::B5G5R5A1Unorm
-                | Self::Bgra8Typeless
-                | Self::Bgra8Unorm
-                | Self::Bgra8UnormSrgb
-                | Self::Bc7Typeless
-                | Self::Bc7Unorm
-                | Self::Bc7UnormSrgb
-                | Self::Ayuv
-                | Self::Y410
-                | Self::Y416
-                | Self::B4G4R4A4Unorm
-        )
+        self.0.has_alpha()
     }
 
     pub const fn is_bc4(self) -> bool {
-        matches!(self, Self::Bc4Typeless | Self::Bc4Unorm | Self::Bc4Snorm)
+        matches!(
+            self.0,
+            DxgiFormat::BC4_TYPELESS | DxgiFormat::BC4_UNORM | DxgiFormat::BC4_SNORM
+        )
     }
 
     pub const fn is_bc5(self) -> bool {
-        matches!(self, Self::Bc5Typeless | Self::Bc5Unorm | Self::Bc5Snorm)
+        matches!(
+            self.0,
+            DxgiFormat::BC5_TYPELESS | DxgiFormat::BC5_UNORM | DxgiFormat::BC5_SNORM
+        )
     }
 
     pub const fn is_bc6(self) -> bool {
-        matches!(self, Self::Bc6hTypeless | Self::Bc6hUf16 | Self::Bc6hSf16)
+        matches!(
+            self.0,
+            DxgiFormat::BC6H_TYPELESS | DxgiFormat::BC6H_UF16 | DxgiFormat::BC6H_SF16
+        )
     }
 }

@@ -15,7 +15,7 @@ fn format_properties_are_typed() {
 fn typeless_dxgi_formats_remain_typed_and_convertible() {
     assert_eq!(
         Format::from_dxgi(DxgiFormat::BC1_TYPELESS),
-        Some(Format::Bc1Typeless)
+        Format::Bc1Typeless
     );
     assert_eq!(
         Format::Bc1Typeless.to_dxgi(),
@@ -23,5 +23,17 @@ fn typeless_dxgi_formats_remain_typed_and_convertible() {
     );
     assert_eq!(Format::Bc1Typeless.dds_format(), Some(DdsFormat::BC1_UNORM));
     assert_eq!(Format::R8Typeless.dds_format(), Some(DdsFormat::R8_UNORM));
+    assert_eq!(
+        Format::Rg8Typeless.dds_format(),
+        Some(DdsFormat::R8G8_UNORM)
+    );
     assert_eq!(Format::Bgrx8Unorm.dds_format(), None);
+}
+
+#[test]
+fn unsupported_dxgi_values_keep_their_identity_but_are_not_decoded() {
+    let format = Format::from_dxgi(DxgiFormat::R8G8B8A8_UINT);
+
+    assert_eq!(format.to_dxgi(), Some(DxgiFormat::R8G8B8A8_UINT));
+    assert_eq!(format.dds_format(), None);
 }

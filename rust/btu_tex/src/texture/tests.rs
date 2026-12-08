@@ -327,12 +327,15 @@ fn unsupported_dxgi_surface_loads_and_saves_without_losing_bytes() {
     let payload = (0..4 * 4 * 4).map(|value| value as u8).collect::<Vec<_>>();
     let original = dds_bytes(&header, &payload);
     let texture = Texture::from_bytes(&original).unwrap();
-    assert_eq!(texture.format, Format::Unknown);
+    assert_eq!(texture.format, Format::from_dxgi(DxgiFormat::R8G8B8A8_UINT));
 
     let saved = texture.to_bytes().unwrap();
     assert_eq!(saved, original);
     let roundtrip = Texture::from_bytes(&saved).unwrap();
-    assert_eq!(roundtrip.format, Format::Unknown);
+    assert_eq!(
+        roundtrip.format,
+        Format::from_dxgi(DxgiFormat::R8G8B8A8_UINT)
+    );
     assert_eq!(roundtrip.data, texture.data);
 }
 

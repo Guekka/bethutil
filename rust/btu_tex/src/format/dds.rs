@@ -1,55 +1,90 @@
 use super::Format;
-use ::dds::Format as DdsFormat;
+use ::dds::{header::DxgiFormat, Format as DdsFormat};
 
 impl Format {
-    /// Return the decoder format used by `dds` for formats supported by the
-    /// previous `image_dds` processing path.
+    /// Return the `dds` decoder format for the formats handled by the texture
+    /// pipeline. `dds` performs the DXGI mapping; this filter preserves the
+    /// processor's existing supported-format boundary.
     pub(crate) fn dds_format(self) -> Option<DdsFormat> {
         use DdsFormat as D;
 
-        Some(match self {
-            // `dds` decodes typed pixel formats, so typeless formats need the
-            // same typed interpretation used by the former image_dds path.
-            Self::R32G32B32A32Typeless | Self::R32G32B32A32Float => D::R32G32B32A32_FLOAT,
-            Self::R32G32B32Typeless | Self::R32G32B32Float => D::R32G32B32_FLOAT,
-            Self::R16G16B16A16Typeless | Self::R16G16B16A16Unorm => D::R16G16B16A16_UNORM,
-            Self::R16G16B16A16Float => D::R16G16B16A16_FLOAT,
-            Self::R16G16B16A16Snorm => D::R16G16B16A16_SNORM,
-            Self::R32G32Typeless | Self::R32G32Float => D::R32G32_FLOAT,
-            Self::Rgba8Typeless | Self::Rgba8Unorm => D::R8G8B8A8_UNORM,
-            Self::Rgba8UnormSrgb => D::R8G8B8A8_UNORM,
-            Self::Rgba8Snorm => D::R8G8B8A8_SNORM,
-            Self::R16G16Typeless | Self::R16G16Unorm => D::R16G16_UNORM,
-            Self::R16G16Float => D::R16G16_FLOAT,
-            Self::R16G16Snorm => D::R16G16_SNORM,
-            Self::R32Typeless | Self::R32Float => D::R32_FLOAT,
-            Self::Rg8Typeless | Self::Rg8Unorm => D::R8G8_UNORM,
-            Self::Rg8Snorm => D::R8G8_SNORM,
-            Self::R16Typeless | Self::R16Unorm => D::R16_UNORM,
-            Self::R16Float => D::R16_FLOAT,
-            Self::R16Snorm => D::R16_SNORM,
-            Self::R8Typeless | Self::R8Unorm => D::R8_UNORM,
-            Self::R8Snorm => D::R8_SNORM,
-            Self::A8Unorm => D::A8_UNORM,
-            Self::Bc1Typeless | Self::Bc1Unorm => D::BC1_UNORM,
-            Self::Bc1UnormSrgb => D::BC1_UNORM,
-            Self::Bc2Typeless | Self::Bc2Unorm => D::BC2_UNORM,
-            Self::Bc2UnormSrgb => D::BC2_UNORM,
-            Self::Bc3Typeless | Self::Bc3Unorm => D::BC3_UNORM,
-            Self::Bc3UnormSrgb => D::BC3_UNORM,
-            Self::Bc4Typeless | Self::Bc4Unorm => D::BC4_UNORM,
-            Self::Bc4Snorm => D::BC4_SNORM,
-            Self::Bc5Typeless | Self::Bc5Unorm => D::BC5_UNORM,
-            Self::Bc5Snorm => D::BC5_SNORM,
-            Self::B5G5R5A1Unorm => D::B5G5R5A1_UNORM,
-            Self::Bgra8Typeless | Self::Bgra8Unorm => D::B8G8R8A8_UNORM,
-            Self::Bgra8UnormSrgb => D::B8G8R8A8_UNORM,
-            Self::Bc6hTypeless | Self::Bc6hUf16 => D::BC6H_UF16,
-            Self::Bc6hSf16 => D::BC6H_SF16,
-            Self::Bc7Typeless | Self::Bc7Unorm => D::BC7_UNORM,
-            Self::Bc7UnormSrgb => D::BC7_UNORM,
-            Self::B4G4R4A4Unorm => D::B4G4R4A4_UNORM,
-            _ => return None,
-        })
+        let dxgi = self.to_dxgi()?;
+        let format = if dxgi == DxgiFormat::R8G8_TYPELESS {
+            D::R8G8_UNORM
+        } else {
+            D::from_dxgi(dxgi)?
+        };
+
+        matches!(
+            format,
+            D::R32G32B32A32_FLOAT
+                | D::R32G32B32_FLOAT
+                | D::R16G16B16A16_UNORM
+                | D::R16G16B16A16_SNORM
+                | D::R16G16B16A16_FLOAT
+                | D::R32G32_FLOAT
+                | D::R8G8B8A8_UNORM
+                | D::R8G8B8A8_SNORM
+                | D::R16G16_UNORM
+                | D::R16G16_FLOAT
+                | D::R16G16_SNORM
+                | D::R32_FLOAT
+                | D::R8G8_UNORM
+                | D::R8G8_SNORM
+                | D::R16_UNORM
+                | D::R16_FLOAT
+                | D::R16_SNORM
+                | D::R8_UNORM
+                | D::R8_SNORM
+                | D::A8_UNORM
+                | D::BC1_UNORM
+                | D::BC2_UNORM
+                | D::BC3_UNORM
+                | D::BC4_UNORM
+                | D::BC4_SNORM
+                | D::BC5_UNORM
+                | D::BC5_SNORM
+                | D::B5G5R5A1_UNORM
+                | D::B8G8R8A8_UNORM
+                | D::BC6H_UF16
+                | D::BC6H_SF16
+                | D::BC7_UNORM
+                | D::B4G4R4A4_UNORM
+        )
+        .then_some(format)
+    }
+
+    pub const fn is_compressed(self) -> bool {
+        use DdsFormat as D;
+
+        matches!(
+            D::from_dxgi(self.dxgi_format()),
+            Some(
+                D::BC1_UNORM
+                    | D::BC2_UNORM
+                    | D::BC3_UNORM
+                    | D::BC4_UNORM
+                    | D::BC4_SNORM
+                    | D::BC5_UNORM
+                    | D::BC5_SNORM
+                    | D::BC6H_UF16
+                    | D::BC6H_SF16
+                    | D::BC7_UNORM
+                    | D::ASTC_4X4_UNORM
+                    | D::ASTC_5X4_UNORM
+                    | D::ASTC_5X5_UNORM
+                    | D::ASTC_6X5_UNORM
+                    | D::ASTC_6X6_UNORM
+                    | D::ASTC_8X5_UNORM
+                    | D::ASTC_8X6_UNORM
+                    | D::ASTC_8X8_UNORM
+                    | D::ASTC_10X5_UNORM
+                    | D::ASTC_10X6_UNORM
+                    | D::ASTC_10X8_UNORM
+                    | D::ASTC_10X10_UNORM
+                    | D::ASTC_12X10_UNORM
+                    | D::ASTC_12X12_UNORM
+            )
+        )
     }
 }
