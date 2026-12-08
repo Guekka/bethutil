@@ -177,6 +177,17 @@ pub fn compute_texture_steps(
     let optimal_mips = optimal_mip_count(dim) == info.mip_levels as usize;
     result.mipmaps =
         (settings.mipmaps && !optimal_mips) || (info.mip_levels > 1 && result.resize.is_some());
+    let landscape_texture = settings.game == Game::Sse && is_landscape_texture(path, settings);
+    if info.format == Format::Unknown
+        && !result.convert
+        && result.resize.is_none()
+        && !result.mipmaps
+        && !landscape_texture
+    {
+        result.best_format = info.format;
+        return Ok(result);
+    }
+
     let rebuild_mips = result.resize.is_some() || result.mipmaps;
     let opaque_alpha = if rebuild_mips {
         texture.alpha_all_opaque_at_mip(0)?
@@ -184,8 +195,7 @@ pub fn compute_texture_steps(
         texture.alpha_all_opaque()?
     };
 
-    result.add_transparent_alpha =
-        settings.game == Game::Sse && is_landscape_texture(path, settings) && opaque_alpha;
+    result.add_transparent_alpha = landscape_texture && opaque_alpha;
     result.best_format = best_output_format(
         info.format,
         opaque_alpha,
@@ -378,6 +388,44 @@ mod tests {
         );
         assert!(is_tga(Path::new("folder/IMAGE.TGA")));
         assert!(!is_tga(Path::new("folder/image.tga.dds")));
+    }
+
+    #[test]
+    fn no_op_optimization_preserves_unsupported_dds() {
+        use std::io::Cursor;
+
+        use image_dds::ddsfile::{D3D10ResourceDimension, Dds, DxgiFormat, NewDxgiParams};
+
+        let dds = Dds::new_dxgi(NewDxgiParams {
+            height: 4,
+            width: 4,
+            depth: None,
+            format: DxgiFormat::R8G8B8A8_UInt,
+            mipmap_levels: None,
+            array_layers: None,
+            caps2: None,
+            is_cubemap: false,
+            resource_dimension: D3D10ResourceDimension::Texture2D,
+            alpha_mode: AlphaMode::Unknown,
+        })
+        .unwrap();
+        let mut input = Cursor::new(Vec::new());
+        dds.write(&mut input).unwrap();
+        let original = input.into_inner();
+        let mut texture = Texture::from_bytes(&original).unwrap();
+        let mut settings = Settings::for_game(Game::Custom);
+        settings.mipmaps = false;
+        settings.use_format_whitelist = false;
+
+        let steps =
+            compute_texture_steps(&texture, Path::new("unsupported.dds"), &settings).unwrap();
+        assert_eq!(steps.best_format, Format::Unknown);
+        assert!(!steps.convert);
+        assert_eq!(steps.resize, None);
+        assert!(!steps.mipmaps);
+
+        optimize_texture(&mut texture, steps).unwrap();
+        assert_eq!(texture.to_bytes().unwrap(), original);
     }
 
     #[test]

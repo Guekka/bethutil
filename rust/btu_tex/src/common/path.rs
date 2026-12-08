@@ -23,17 +23,13 @@ impl NormalizedPath {
         let start = if prefix.is_empty() {
             0
         } else {
-            path.match_indices(prefix)
+            path.char_indices()
+                .filter(|(index, _)| *index == 0 || path.as_bytes().get(index - 1) == Some(&b'/'))
                 .find_map(|(index, _)| {
+                    let suffix = path.get(index..)?.strip_prefix(prefix)?;
                     let end = index + prefix.len();
-                    let component_start = index == 0 || path.as_bytes()[index - 1] == b'/';
-                    let component_end =
-                        end == path.len() || path.as_bytes().get(end) == Some(&b'/');
-                    (component_start && component_end).then_some(if end < path.len() {
-                        end + 1
-                    } else {
-                        end
-                    })
+                    (suffix.is_empty() || suffix.starts_with('/'))
+                        .then_some(if !suffix.is_empty() { end + 1 } else { end })
                 })
                 .unwrap_or(0)
         };
@@ -73,6 +69,10 @@ mod tests {
         assert_eq!(
             NormalizedPath::new("mods/nottextures/land/rock.dds", TEXTURES_PREFIX).as_str(),
             "mods/nottextures/land/rock.dds"
+        );
+        assert_eq!(
+            NormalizedPath::new("notfoo/foo/foo/bar.dds", "foo/foo").as_str(),
+            "bar.dds"
         );
     }
 }
