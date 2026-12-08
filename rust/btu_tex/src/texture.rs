@@ -88,6 +88,7 @@ impl Default for TextureInfo {
 struct PreservedDdsHeader {
     bytes: Vec<u8>,
     info: TextureInfo,
+    layers: u32,
     resource_dimension: D3D10ResourceDimension,
 }
 
@@ -108,7 +109,9 @@ pub struct Texture {
 
 impl PreservedDdsHeader {
     fn matches(&self, texture: &Texture) -> bool {
-        self.info == texture.info() && self.resource_dimension == texture.resource_dimension
+        self.info == texture.info()
+            && self.layers == texture.layers
+            && self.resource_dimension == texture.resource_dimension
     }
 }
 
@@ -253,6 +256,7 @@ impl Texture {
             texture.preserved_dds_header = Some(PreservedDdsHeader {
                 bytes,
                 info: texture.info(),
+                layers: texture.layers,
                 resource_dimension: texture.resource_dimension,
             });
         }
@@ -1668,6 +1672,32 @@ mod tests {
         assert!(edited_dds.header10.is_some());
         let roundtrip = Texture::from_bytes(&edited).unwrap();
         assert_eq!(roundtrip.alpha_mode, AlphaMode::Straight);
+    }
+
+    #[test]
+    fn preserved_cubemap_header_checks_the_exact_layer_count() {
+        let mut dds = Dds::new_d3d(NewD3dParams {
+            height: 4,
+            width: 4,
+            depth: None,
+            format: D3DFormat::DXT3,
+            mipmap_levels: None,
+            caps2: Some(Caps2::CUBEMAP | Caps2::CUBEMAP_ALLFACES),
+        })
+        .unwrap();
+        let face = dds.data.clone();
+        for _ in 1..6 {
+            dds.data.extend_from_slice(&face);
+        }
+        let mut input = Cursor::new(Vec::new());
+        dds.write(&mut input).unwrap();
+        let mut texture = Texture::from_bytes(&input.into_inner()).unwrap();
+        assert_eq!(texture.layers, 6);
+        assert_eq!(texture.info().array_size, 1);
+
+        texture.layers = 7;
+        assert_eq!(texture.info().array_size, 1);
+        assert_eq!(texture.to_bytes(), Err(TextureError::BadInput));
     }
 
     #[test]
