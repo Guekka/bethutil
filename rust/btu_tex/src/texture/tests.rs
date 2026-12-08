@@ -1,0 +1,495 @@
+use ::dds::header::{
+    AlphaMode, Dx10Header, Dx9Header, Dx9PixelFormat, DxgiFormat, FourCC, Header, MaskPixelFormat,
+    MiscFlags, ParseOptions, PixelFormatFlags, RgbBitCount,
+};
+use std::io::Cursor;
+
+use super::*;
+
+fn dds_bytes(header: &Header, data: &[u8]) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    header.write(&mut bytes).unwrap();
+    bytes.extend_from_slice(data);
+    bytes
+}
+
+fn legacy_mask_header(
+    width: u32,
+    height: u32,
+    flags: PixelFormatFlags,
+    bits: RgbBitCount,
+    masks: [u32; 4],
+) -> Header {
+    Header::Dx9(Dx9Header::new_image(
+        width,
+        height,
+        MaskPixelFormat {
+            flags,
+            rgb_bit_count: bits,
+            r_bit_mask: masks[0],
+            g_bit_mask: masks[1],
+            b_bit_mask: masks[2],
+            a_bit_mask: masks[3],
+        }
+        .into(),
+    ))
+}
+
+#[test]
+fn dx10_one_dimensional_resource_dimension_roundtrips() {
+    let mut header = Dx10Header::new_image(16, 1, DxgiFormat::R8G8B8A8_UNORM);
+    header.resource_dimension = ResourceDimension::Texture1D;
+    let original = dds_bytes(&Header::Dx10(header), &[0x7f; 16 * 4]);
+    let texture = Texture::from_bytes(&original).unwrap();
+    let saved = texture.to_bytes().unwrap();
+    let roundtrip =
+        Header::read(&mut Cursor::new(saved.as_slice()), &ParseOptions::default()).unwrap();
+
+    assert_eq!(
+        roundtrip.dx10().unwrap().resource_dimension,
+        ResourceDimension::Texture1D
+    );
+    assert_eq!(texture.data, [0x7f; 16 * 4]);
+}
+
+#[test]
+fn bc6h_decompression_and_recompression_preserve_hdr_range() {
+    let mut texture = Texture::create(TextureInfo {
+        width: 4,
+        height: 4,
+        depth: 1,
+        array_size: 1,
+        mip_levels: 1,
+        format: Format::R32G32B32A32Float,
+        ..TextureInfo::default()
+    })
+    .unwrap();
+    for pixel in texture.data.chunks_exact_mut(16) {
+        pixel[..4].copy_from_slice(&4.0f32.to_le_bytes());
+        pixel[4..8].copy_from_slice(&2.0f32.to_le_bytes());
+        pixel[8..12].copy_from_slice(&1.0f32.to_le_bytes());
+        pixel[12..16].copy_from_slice(&1.0f32.to_le_bytes());
+    }
+    assert_eq!(
+        texture.mip_rgbaf32(0, 0).unwrap()[..4],
+        [4.0, 2.0, 1.0, 1.0]
+    );
+
+    texture.convert(Format::Bc6hUf16).unwrap();
+    texture.decompress().unwrap();
+    assert_eq!(texture.format, Format::R32G32B32A32Float);
+    assert!(rgba32f_red_max(&texture) > 1.0);
+
+    texture.resize(2, 2).unwrap();
+    assert_eq!(texture.format, Format::R32G32B32A32Float);
+    assert!(rgba32f_red_max(&texture) > 1.0);
+
+    texture.convert(Format::Bc6hUf16).unwrap();
+    texture.decompress().unwrap();
+    assert!(rgba32f_red_max(&texture) > 1.0);
+}
+
+fn rgba32f_red_max(texture: &Texture) -> f32 {
+    texture
+        .data
+        .chunks_exact(16)
+        .map(|pixel| f32::from_le_bytes(pixel[..4].try_into().unwrap()))
+        .fold(f32::NEG_INFINITY, f32::max)
+}
+
+#[test]
+fn resizing_snorm_filters_signed_values() {
+    let mut texture = Texture::create(TextureInfo {
+        width: 4,
+        height: 4,
+        depth: 1,
+        array_size: 1,
+        mip_levels: 1,
+        format: Format::R8Snorm,
+        ..TextureInfo::default()
+    })
+    .unwrap();
+    for y in 0..4 {
+        for x in 0..4 {
+            texture.data[(y * 4 + x) as usize] = if (x + y) % 2 == 0 {
+                (-127i8) as u8
+            } else {
+                127
+            };
+        }
+    }
+
+    texture.resize(2, 2).unwrap();
+
+    assert_eq!(texture.format, Format::R8Snorm);
+    assert!(texture.data.iter().all(|value| *value as i8 == 0));
+}
+
+#[test]
+fn volume_mips_decode_and_convert_in_mip_major_order() {
+    let mut texture = Texture::create(TextureInfo {
+        width: 8,
+        height: 8,
+        depth: 4,
+        array_size: 1,
+        mip_levels: 3,
+        format: Format::R8Unorm,
+        ..TextureInfo::default()
+    })
+    .unwrap();
+    texture.data[..256].fill(32);
+    texture.data[256..288].fill(96);
+    texture.data[288..].fill(160);
+
+    for (mip, value, expected_size) in [(0, 32, 8 * 8 * 4), (1, 96, 4 * 4 * 2), (2, 160, 2 * 2)] {
+        assert_eq!(texture.mip_data(0, mip).unwrap().len(), expected_size);
+        let decoded = texture.mip_rgba8(0, mip).unwrap();
+        assert_eq!(decoded.len(), expected_size * 4);
+        assert!(decoded
+            .chunks_exact(4)
+            .all(|pixel| pixel[0] == value && pixel[3] == 255));
+    }
+
+    texture.convert(Format::Bc4Unorm).unwrap();
+    texture.decompress().unwrap();
+    assert_eq!(texture.format, Format::R8Unorm);
+    assert_eq!(texture.data.len(), 256 + 32 + 4);
+    for (mip, value) in [(0, 32), (1, 96), (2, 160)] {
+        let decoded = texture.mip_rgba8(0, mip).unwrap();
+        assert!(decoded
+            .chunks_exact(4)
+            .all(|pixel| pixel[0].abs_diff(value) <= 4));
+    }
+}
+
+#[test]
+fn legacy_compatible_formats_use_directxtex_style_headers() {
+    for (format, expected_flags, expected_fourcc) in [
+        (Format::R8Unorm, PixelFormatFlags::LUMINANCE, None),
+        (
+            Format::Rgba8Unorm,
+            PixelFormatFlags::RGB | PixelFormatFlags::ALPHAPIXELS,
+            None,
+        ),
+        (
+            Format::Bc1Unorm,
+            PixelFormatFlags::FOURCC,
+            Some(FourCC::DXT1),
+        ),
+        (
+            Format::Bc2Unorm,
+            PixelFormatFlags::FOURCC,
+            Some(FourCC::DXT3),
+        ),
+        (
+            Format::Bc3Unorm,
+            PixelFormatFlags::FOURCC,
+            Some(FourCC::DXT5),
+        ),
+        (
+            Format::Bc4Unorm,
+            PixelFormatFlags::FOURCC,
+            Some(FourCC::BC4U),
+        ),
+        (
+            Format::Bc5Unorm,
+            PixelFormatFlags::FOURCC,
+            Some(FourCC::ATI2),
+        ),
+    ] {
+        let texture = Texture::create(TextureInfo {
+            width: 8,
+            height: 8,
+            depth: 1,
+            array_size: 1,
+            mip_levels: 1,
+            format,
+            ..TextureInfo::default()
+        })
+        .unwrap();
+        let header = texture.dds_header().unwrap();
+
+        let legacy = header.dx9().expect("legacy DDS header");
+        let actual_flags = match &legacy.pixel_format {
+            Dx9PixelFormat::FourCC(_) => PixelFormatFlags::FOURCC,
+            Dx9PixelFormat::Mask(mask) => mask.flags,
+        };
+        assert_eq!(actual_flags, expected_flags, "{format:?}");
+        let actual_fourcc = match &legacy.pixel_format {
+            Dx9PixelFormat::FourCC(fourcc) => Some(*fourcc),
+            Dx9PixelFormat::Mask(_) => None,
+        };
+        assert_eq!(actual_fourcc, expected_fourcc, "{format:?}");
+        let bytes = texture.to_bytes().unwrap();
+        assert_eq!(bytes.len(), 128 + texture.data.len());
+        assert_eq!(
+            u32::from_le_bytes(bytes[8..12].try_into().unwrap()) & 0x20000,
+            0x20000
+        );
+        assert_eq!(u32::from_le_bytes(bytes[24..28].try_into().unwrap()), 1);
+        assert_eq!(u32::from_le_bytes(bytes[28..32].try_into().unwrap()), 1);
+    }
+
+    let r8 = Texture::create(TextureInfo {
+        width: 8,
+        height: 8,
+        depth: 1,
+        array_size: 1,
+        mip_levels: 1,
+        format: Format::R8Unorm,
+        ..TextureInfo::default()
+    })
+    .unwrap()
+    .dds_header()
+    .unwrap();
+    let Dx9PixelFormat::Mask(mask) = &r8.dx9().unwrap().pixel_format else {
+        panic!("R8 should use a legacy luminance mask")
+    };
+    assert_eq!(mask.rgb_bit_count, RgbBitCount::Count8);
+    assert_eq!(mask.r_bit_mask, 0xff);
+}
+
+#[test]
+fn legacy_luminance_r8_dds_roundtrips() {
+    let mut texture = Texture::create(TextureInfo {
+        width: 8,
+        height: 8,
+        depth: 1,
+        array_size: 1,
+        mip_levels: 1,
+        format: Format::R8Unorm,
+        ..TextureInfo::default()
+    })
+    .unwrap();
+    for (index, pixel) in texture.data.iter_mut().enumerate() {
+        *pixel = index as u8;
+    }
+
+    let saved = texture.to_bytes().unwrap();
+    let loaded = Texture::from_bytes(&saved).unwrap();
+    assert_eq!(loaded.format, Format::R8Unorm);
+    assert_eq!(loaded.data, texture.data);
+    assert_eq!(loaded.to_bytes().unwrap(), saved);
+}
+
+#[test]
+fn legacy_luminance_r16_remains_processable() {
+    let header = legacy_mask_header(
+        4,
+        4,
+        PixelFormatFlags::LUMINANCE,
+        RgbBitCount::Count16,
+        [0xffff, 0, 0, 0],
+    );
+    let texture = Texture::from_bytes(&dds_bytes(&header, &[0xff; 4 * 4 * 2])).unwrap();
+    assert_eq!(texture.format, Format::R16Unorm);
+    assert!(texture
+        .mip_rgba8(0, 0)
+        .unwrap()
+        .chunks_exact(4)
+        .all(|pixel| pixel == [255, 255, 255, 255]));
+}
+
+#[test]
+fn legacy_rgb24_is_normalized_to_rgba8() {
+    let header = legacy_mask_header(
+        1,
+        1,
+        PixelFormatFlags::RGB,
+        RgbBitCount::Count24,
+        [0xff00_00, 0x00ff_00, 0x0000_ff, 0],
+    );
+    let texture = Texture::from_bytes(&dds_bytes(&header, &[0x10, 0x20, 0x30])).unwrap();
+    assert_eq!(texture.format, Format::Rgba8Unorm);
+    assert_eq!(texture.data, [0x30, 0x20, 0x10, 0xff]);
+}
+
+#[test]
+fn unsupported_legacy_luminance_alpha_dds_roundtrips_unchanged() {
+    let header = legacy_mask_header(
+        4,
+        4,
+        PixelFormatFlags::LUMINANCE | PixelFormatFlags::ALPHAPIXELS,
+        RgbBitCount::Count16,
+        [0x00ff, 0, 0, 0xff00],
+    );
+    let payload = (0..4 * 4 * 2).map(|value| value as u8).collect::<Vec<_>>();
+    let original = dds_bytes(&header, &payload);
+    let texture = Texture::from_bytes(&original).unwrap();
+    assert_eq!(texture.format, Format::Unknown);
+    assert_eq!(texture.to_bytes().unwrap(), original);
+    assert_eq!(texture.mip_rgba8(0, 0), Err(TextureError::BadInput));
+}
+
+#[test]
+fn unsupported_dxgi_surface_loads_and_saves_without_losing_bytes() {
+    let header = Header::Dx10(Dx10Header::new_image(4, 4, DxgiFormat::R8G8B8A8_UINT));
+    let payload = (0..4 * 4 * 4).map(|value| value as u8).collect::<Vec<_>>();
+    let original = dds_bytes(&header, &payload);
+    let texture = Texture::from_bytes(&original).unwrap();
+    assert_eq!(texture.format, Format::Unknown);
+
+    let saved = texture.to_bytes().unwrap();
+    assert_eq!(saved, original);
+    let roundtrip = Texture::from_bytes(&saved).unwrap();
+    assert_eq!(roundtrip.format, Format::Unknown);
+    assert_eq!(roundtrip.data, texture.data);
+}
+
+#[test]
+fn typeless_bc1_keeps_its_format_and_can_be_decompressed() {
+    let header = Header::Dx10(Dx10Header::new_image(4, 4, DxgiFormat::BC1_TYPELESS));
+    let original = dds_bytes(&header, &[0; 8]);
+    let mut texture = Texture::from_bytes(&original).unwrap();
+
+    assert_eq!(texture.format, Format::Bc1Typeless);
+    let saved = texture.to_bytes().unwrap();
+    let saved_header =
+        Header::read(&mut Cursor::new(saved.as_slice()), &ParseOptions::default()).unwrap();
+    assert_eq!(
+        saved_header.dx10().unwrap().dxgi_format,
+        DxgiFormat::BC1_TYPELESS
+    );
+
+    texture.decompress().unwrap();
+    assert_eq!(texture.format, Format::Rgba8Unorm);
+    assert_eq!(texture.data.len(), 4 * 4 * 4);
+}
+
+#[test]
+fn dx10_metadata_preserves_alpha_mode_and_cube_arrays() {
+    let alpha_texture = Texture::create(TextureInfo {
+        width: 8,
+        height: 8,
+        depth: 1,
+        array_size: 1,
+        mip_levels: 1,
+        format: Format::Rgba8Unorm,
+        alpha_mode: AlphaMode::Opaque as u32,
+        ..TextureInfo::default()
+    })
+    .unwrap();
+    let alpha_dds = alpha_texture.dds_header().unwrap();
+    assert_eq!(alpha_dds.dx10().unwrap().alpha_mode, AlphaMode::Opaque);
+
+    let cube_array = Texture::create(TextureInfo {
+        width: 4,
+        height: 4,
+        depth: 1,
+        array_size: 2,
+        mip_levels: 1,
+        format: Format::Bc7Unorm,
+        is_cubemap: 1,
+        ..TextureInfo::default()
+    })
+    .unwrap();
+    let cube_dds = cube_array.dds_header().unwrap();
+    let header10 = cube_dds.dx10().unwrap();
+    assert_eq!(header10.array_size, 2);
+    assert!(header10.misc_flag.contains(MiscFlags::TEXTURE_CUBE));
+    let cube_bytes = cube_array.to_bytes().unwrap();
+    assert_eq!(Texture::from_bytes(&cube_bytes).unwrap().layers, 12);
+}
+
+#[test]
+fn transparent_alpha_updates_dds_alpha_mode() {
+    let mut texture = Texture::create(TextureInfo {
+        width: 4,
+        height: 4,
+        depth: 1,
+        array_size: 1,
+        mip_levels: 1,
+        format: Format::Rgba8Unorm,
+        alpha_mode: AlphaMode::Opaque as u32,
+        ..TextureInfo::default()
+    })
+    .unwrap();
+    texture.data.fill(255);
+
+    texture.make_transparent_alpha().unwrap();
+
+    assert_eq!(texture.alpha_mode, AlphaMode::Straight as u32);
+    let saved = texture.to_bytes().unwrap();
+    let loaded = Texture::from_bytes(&saved).unwrap();
+    assert_eq!(loaded.alpha_mode, AlphaMode::Straight as u32);
+    assert!(!loaded.alpha_all_opaque().unwrap());
+    assert!(loaded
+        .mip_rgba8(0, 0)
+        .unwrap()
+        .chunks_exact(4)
+        .all(|pixel| pixel[3] == 0));
+}
+
+#[test]
+fn bc7_conversion_preserves_single_channel_brightness() {
+    let mut texture = Texture::create(TextureInfo {
+        width: 16,
+        height: 16,
+        depth: 1,
+        array_size: 1,
+        mip_levels: 1,
+        format: Format::R8Unorm,
+        ..TextureInfo::default()
+    })
+    .unwrap();
+    texture.data.fill(128);
+    texture.convert(Format::Bc7Unorm).unwrap();
+    let decoded = texture.mip_rgba8(0, 0).unwrap();
+    let max_red_error = decoded
+        .chunks_exact(4)
+        .map(|pixel| pixel[0].abs_diff(128))
+        .max()
+        .unwrap();
+    assert!(
+        max_red_error <= 16,
+        "BC7 changed constant red value by {max_red_error}"
+    );
+}
+
+#[test]
+fn generated_mips_use_complete_chain_and_retain_layers() {
+    let mut texture = Texture::create(TextureInfo {
+        width: 8,
+        height: 4,
+        depth: 1,
+        array_size: 2,
+        mip_levels: 1,
+        format: Format::R8Unorm,
+        ..TextureInfo::default()
+    })
+    .unwrap();
+    texture.generate_mipmaps().unwrap();
+    assert_eq!(texture.mip_levels, 4);
+    assert_eq!(texture.layers, 2);
+    assert_eq!(texture.data.len(), 2 * (32 + 8 + 2 + 1));
+}
+
+#[test]
+fn resizing_array_layers_keeps_layer_data_separate() {
+    let mut texture = Texture::create(TextureInfo {
+        width: 4,
+        height: 4,
+        depth: 1,
+        array_size: 2,
+        mip_levels: 1,
+        format: Format::Rgba8Unorm,
+        ..TextureInfo::default()
+    })
+    .unwrap();
+    for pixel in texture.data[..64].chunks_exact_mut(4) {
+        pixel.copy_from_slice(&[255, 0, 0, 255]);
+    }
+    for pixel in texture.data[64..].chunks_exact_mut(4) {
+        pixel.copy_from_slice(&[0, 0, 255, 255]);
+    }
+
+    texture.resize(2, 2).unwrap();
+
+    assert_eq!(texture.data.len(), 2 * 2 * 2 * 4);
+    assert!(texture.data[..16]
+        .chunks_exact(4)
+        .all(|pixel| pixel == [255, 0, 0, 255]));
+    assert!(texture.data[16..]
+        .chunks_exact(4)
+        .all(|pixel| pixel == [0, 0, 255, 255]));
+}
