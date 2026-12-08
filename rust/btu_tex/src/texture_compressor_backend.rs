@@ -6,22 +6,16 @@ use crate::{
 };
 use texture_compressor::{AlphaPolicy, Effort, Format as BlockFormat, ImageView, Settings};
 
-pub(crate) fn encode_texture(source: &Texture, target: Format) -> Result<Option<Vec<u8>>> {
-    let data = match target {
-        Format::Bc1Unorm | Format::Bc1UnormSrgb => {
-            encode_rgba8_texture(source, BlockFormat::Bc1, Effort::Quality, true)?
-        }
-        Format::Bc3Unorm | Format::Bc3UnormSrgb => {
-            encode_rgba8_texture(source, BlockFormat::Bc3, Effort::Quality, false)?
-        }
-        Format::Bc4Unorm => encode_rgba8_texture(source, BlockFormat::Bc4, Effort::Quality, false)?,
-        Format::Bc5Unorm => encode_rgba8_texture(source, BlockFormat::Bc5, Effort::Quality, false)?,
-        Format::Bc7Unorm | Format::Bc7UnormSrgb => {
-            encode_rgba8_texture(source, BlockFormat::Bc7, Effort::Fast, false)?
-        }
-        _ => return Ok(None),
+pub(crate) fn encode_texture(source: &Texture, target: Format) -> Result<Vec<u8>> {
+    let (format, effort, bc1_punch_through) = match target {
+        Format::Bc1Unorm | Format::Bc1UnormSrgb => (BlockFormat::Bc1, Effort::Quality, true),
+        Format::Bc3Unorm | Format::Bc3UnormSrgb => (BlockFormat::Bc3, Effort::Quality, false),
+        Format::Bc4Unorm => (BlockFormat::Bc4, Effort::Quality, false),
+        Format::Bc5Unorm => (BlockFormat::Bc5, Effort::Quality, false),
+        Format::Bc7Unorm | Format::Bc7UnormSrgb => (BlockFormat::Bc7, Effort::Fast, false),
+        _ => return Err(TextureError::BadInput),
     };
-    Ok(Some(data))
+    encode_rgba8_texture(source, format, effort, bc1_punch_through)
 }
 
 fn rgba8_mip(source: &Texture, layer: u32, mip: u32) -> Result<Cow<'_, [u8]>> {

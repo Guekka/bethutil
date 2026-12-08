@@ -85,176 +85,108 @@ pub enum Format {
     B4G4R4A4Unorm,
 }
 
+macro_rules! dxgi_format_conversions {
+    ($($dxgi:ident => $format:ident,)*) => {
+        /// Convert a DXGI format to the subset represented here. Unknown maps
+        /// to `Format::Unknown`; valid but unsupported DXGI formats return `None`.
+        pub fn from_dxgi(value: DxgiFormat) -> Option<Self> {
+            use DxgiFormat as D;
+
+            Some(match value {
+                D::Unknown => Self::Unknown,
+                $(D::$dxgi => Self::$format,)*
+                _ => return None,
+            })
+        }
+
+        /// Convert this format to its exact DXGI variant for DDS output.
+        pub fn to_dxgi(self) -> Option<DxgiFormat> {
+            use DxgiFormat as D;
+
+            match self {
+                Self::Unknown => None,
+                $(Self::$format => Some(D::$dxgi),)*
+            }
+        }
+    };
+}
+
 impl Format {
-    /// Convert a DXGI format to the subset of formats represented here.
-    ///
-    /// `None` means the DXGI value is valid but unsupported by this processor.
-    /// Callers can still preserve such DDS files by retaining their header and
-    /// payload as opaque data.
-    pub fn from_dxgi(value: DxgiFormat) -> Option<Self> {
-        use DxgiFormat as D;
-
-        Some(match value {
-            D::Unknown => Self::Unknown,
-            D::R32G32B32A32_Typeless => Self::R32G32B32A32Typeless,
-            D::R32G32B32A32_Float => Self::R32G32B32A32Float,
-            D::R32G32B32_Typeless => Self::R32G32B32Typeless,
-            D::R32G32B32_Float => Self::R32G32B32Float,
-            D::R16G16B16A16_Typeless => Self::R16G16B16A16Typeless,
-            D::R16G16B16A16_Float => Self::R16G16B16A16Float,
-            D::R16G16B16A16_UNorm => Self::R16G16B16A16Unorm,
-            D::R16G16B16A16_SNorm => Self::R16G16B16A16Snorm,
-            D::R32G32_Typeless => Self::R32G32Typeless,
-            D::R32G32_Float => Self::R32G32Float,
-            D::R10G10B10A2_Typeless => Self::R10G10B10A2Typeless,
-            D::R10G10B10A2_UNorm => Self::R10G10B10A2Unorm,
-            D::R11G11B10_Float => Self::R11G11B10Float,
-            D::R8G8B8A8_Typeless => Self::Rgba8Typeless,
-            D::R8G8B8A8_UNorm => Self::Rgba8Unorm,
-            D::R8G8B8A8_UNorm_sRGB => Self::Rgba8UnormSrgb,
-            D::R8G8B8A8_SNorm => Self::Rgba8Snorm,
-            D::R16G16_Typeless => Self::R16G16Typeless,
-            D::R16G16_Float => Self::R16G16Float,
-            D::R16G16_UNorm => Self::R16G16Unorm,
-            D::R16G16_SNorm => Self::R16G16Snorm,
-            D::R32_Typeless => Self::R32Typeless,
-            D::R32_Float => Self::R32Float,
-            D::R8G8_Typeless => Self::Rg8Typeless,
-            D::R8G8_UNorm => Self::Rg8Unorm,
-            D::R8G8_SNorm => Self::Rg8Snorm,
-            D::R16_Typeless => Self::R16Typeless,
-            D::R16_Float => Self::R16Float,
-            D::R16_UNorm => Self::R16Unorm,
-            D::R16_SNorm => Self::R16Snorm,
-            D::R8_Typeless => Self::R8Typeless,
-            D::R8_UNorm => Self::R8Unorm,
-            D::R8_SNorm => Self::R8Snorm,
-            D::A8_UNorm => Self::A8Unorm,
-            D::R9G9B9E5_SharedExp => Self::R9G9B9E5SharedExp,
-            D::R8G8_B8G8_UNorm => Self::R8G8B8G8Unorm,
-            D::G8R8_G8B8_UNorm => Self::G8R8G8B8Unorm,
-            D::BC1_Typeless => Self::Bc1Typeless,
-            D::BC1_UNorm => Self::Bc1Unorm,
-            D::BC1_UNorm_sRGB => Self::Bc1UnormSrgb,
-            D::BC2_Typeless => Self::Bc2Typeless,
-            D::BC2_UNorm => Self::Bc2Unorm,
-            D::BC2_UNorm_sRGB => Self::Bc2UnormSrgb,
-            D::BC3_Typeless => Self::Bc3Typeless,
-            D::BC3_UNorm => Self::Bc3Unorm,
-            D::BC3_UNorm_sRGB => Self::Bc3UnormSrgb,
-            D::BC4_Typeless => Self::Bc4Typeless,
-            D::BC4_UNorm => Self::Bc4Unorm,
-            D::BC4_SNorm => Self::Bc4Snorm,
-            D::BC5_Typeless => Self::Bc5Typeless,
-            D::BC5_UNorm => Self::Bc5Unorm,
-            D::BC5_SNorm => Self::Bc5Snorm,
-            D::B5G6R5_UNorm => Self::B5G6R5Unorm,
-            D::B5G5R5A1_UNorm => Self::B5G5R5A1Unorm,
-            D::B8G8R8A8_Typeless => Self::Bgra8Typeless,
-            D::B8G8R8A8_UNorm => Self::Bgra8Unorm,
-            D::B8G8R8X8_Typeless => Self::Bgrx8Typeless,
-            D::B8G8R8X8_UNorm => Self::Bgrx8Unorm,
-            D::R10G10B10_XR_Bias_A2_UNorm => Self::R10G10B10XrBiasA2Unorm,
-            D::B8G8R8A8_UNorm_sRGB => Self::Bgra8UnormSrgb,
-            D::B8G8R8X8_UNorm_sRGB => Self::Bgrx8UnormSrgb,
-            D::BC6H_Typeless => Self::Bc6hTypeless,
-            D::BC6H_UF16 => Self::Bc6hUf16,
-            D::BC6H_SF16 => Self::Bc6hSf16,
-            D::BC7_Typeless => Self::Bc7Typeless,
-            D::BC7_UNorm => Self::Bc7Unorm,
-            D::BC7_UNorm_sRGB => Self::Bc7UnormSrgb,
-            D::AYUV => Self::Ayuv,
-            D::Y410 => Self::Y410,
-            D::Y416 => Self::Y416,
-            D::YUY2 => Self::Yuy2,
-            D::Y210 => Self::Y210,
-            D::Y216 => Self::Y216,
-            D::B4G4R4A4_UNorm => Self::B4G4R4A4Unorm,
-            _ => return None,
-        })
-    }
-
-    /// Convert this format to its exact DXGI enum variant for DDS output.
-    pub fn to_dxgi(self) -> Option<DxgiFormat> {
-        use DxgiFormat as D;
-
-        Some(match self {
-            Self::Unknown => return None,
-            Self::R32G32B32A32Typeless => D::R32G32B32A32_Typeless,
-            Self::R32G32B32A32Float => D::R32G32B32A32_Float,
-            Self::R32G32B32Typeless => D::R32G32B32_Typeless,
-            Self::R32G32B32Float => D::R32G32B32_Float,
-            Self::R16G16B16A16Typeless => D::R16G16B16A16_Typeless,
-            Self::R16G16B16A16Float => D::R16G16B16A16_Float,
-            Self::R16G16B16A16Unorm => D::R16G16B16A16_UNorm,
-            Self::R16G16B16A16Snorm => D::R16G16B16A16_SNorm,
-            Self::R32G32Typeless => D::R32G32_Typeless,
-            Self::R32G32Float => D::R32G32_Float,
-            Self::R10G10B10A2Typeless => D::R10G10B10A2_Typeless,
-            Self::R10G10B10A2Unorm => D::R10G10B10A2_UNorm,
-            Self::R11G11B10Float => D::R11G11B10_Float,
-            Self::Rgba8Typeless => D::R8G8B8A8_Typeless,
-            Self::Rgba8Unorm => D::R8G8B8A8_UNorm,
-            Self::Rgba8UnormSrgb => D::R8G8B8A8_UNorm_sRGB,
-            Self::Rgba8Snorm => D::R8G8B8A8_SNorm,
-            Self::R16G16Typeless => D::R16G16_Typeless,
-            Self::R16G16Float => D::R16G16_Float,
-            Self::R16G16Unorm => D::R16G16_UNorm,
-            Self::R16G16Snorm => D::R16G16_SNorm,
-            Self::R32Typeless => D::R32_Typeless,
-            Self::R32Float => D::R32_Float,
-            Self::Rg8Typeless => D::R8G8_Typeless,
-            Self::Rg8Unorm => D::R8G8_UNorm,
-            Self::Rg8Snorm => D::R8G8_SNorm,
-            Self::R16Typeless => D::R16_Typeless,
-            Self::R16Float => D::R16_Float,
-            Self::R16Unorm => D::R16_UNorm,
-            Self::R16Snorm => D::R16_SNorm,
-            Self::R8Typeless => D::R8_Typeless,
-            Self::R8Unorm => D::R8_UNorm,
-            Self::R8Snorm => D::R8_SNorm,
-            Self::A8Unorm => D::A8_UNorm,
-            Self::R9G9B9E5SharedExp => D::R9G9B9E5_SharedExp,
-            Self::R8G8B8G8Unorm => D::R8G8_B8G8_UNorm,
-            Self::G8R8G8B8Unorm => D::G8R8_G8B8_UNorm,
-            Self::Bc1Typeless => D::BC1_Typeless,
-            Self::Bc1Unorm => D::BC1_UNorm,
-            Self::Bc1UnormSrgb => D::BC1_UNorm_sRGB,
-            Self::Bc2Typeless => D::BC2_Typeless,
-            Self::Bc2Unorm => D::BC2_UNorm,
-            Self::Bc2UnormSrgb => D::BC2_UNorm_sRGB,
-            Self::Bc3Typeless => D::BC3_Typeless,
-            Self::Bc3Unorm => D::BC3_UNorm,
-            Self::Bc3UnormSrgb => D::BC3_UNorm_sRGB,
-            Self::Bc4Typeless => D::BC4_Typeless,
-            Self::Bc4Unorm => D::BC4_UNorm,
-            Self::Bc4Snorm => D::BC4_SNorm,
-            Self::Bc5Typeless => D::BC5_Typeless,
-            Self::Bc5Unorm => D::BC5_UNorm,
-            Self::Bc5Snorm => D::BC5_SNorm,
-            Self::B5G6R5Unorm => D::B5G6R5_UNorm,
-            Self::B5G5R5A1Unorm => D::B5G5R5A1_UNorm,
-            Self::Bgra8Typeless => D::B8G8R8A8_Typeless,
-            Self::Bgra8Unorm => D::B8G8R8A8_UNorm,
-            Self::Bgrx8Typeless => D::B8G8R8X8_Typeless,
-            Self::Bgrx8Unorm => D::B8G8R8X8_UNorm,
-            Self::R10G10B10XrBiasA2Unorm => D::R10G10B10_XR_Bias_A2_UNorm,
-            Self::Bgra8UnormSrgb => D::B8G8R8A8_UNorm_sRGB,
-            Self::Bgrx8UnormSrgb => D::B8G8R8X8_UNorm_sRGB,
-            Self::Bc6hTypeless => D::BC6H_Typeless,
-            Self::Bc6hUf16 => D::BC6H_UF16,
-            Self::Bc6hSf16 => D::BC6H_SF16,
-            Self::Bc7Typeless => D::BC7_Typeless,
-            Self::Bc7Unorm => D::BC7_UNorm,
-            Self::Bc7UnormSrgb => D::BC7_UNorm_sRGB,
-            Self::Ayuv => D::AYUV,
-            Self::Y410 => D::Y410,
-            Self::Y416 => D::Y416,
-            Self::Yuy2 => D::YUY2,
-            Self::Y210 => D::Y210,
-            Self::Y216 => D::Y216,
-            Self::B4G4R4A4Unorm => D::B4G4R4A4_UNorm,
-        })
+    dxgi_format_conversions! {
+        R32G32B32A32_Typeless => R32G32B32A32Typeless,
+        R32G32B32A32_Float => R32G32B32A32Float,
+        R32G32B32_Typeless => R32G32B32Typeless,
+        R32G32B32_Float => R32G32B32Float,
+        R16G16B16A16_Typeless => R16G16B16A16Typeless,
+        R16G16B16A16_Float => R16G16B16A16Float,
+        R16G16B16A16_UNorm => R16G16B16A16Unorm,
+        R16G16B16A16_SNorm => R16G16B16A16Snorm,
+        R32G32_Typeless => R32G32Typeless,
+        R32G32_Float => R32G32Float,
+        R10G10B10A2_Typeless => R10G10B10A2Typeless,
+        R10G10B10A2_UNorm => R10G10B10A2Unorm,
+        R11G11B10_Float => R11G11B10Float,
+        R8G8B8A8_Typeless => Rgba8Typeless,
+        R8G8B8A8_UNorm => Rgba8Unorm,
+        R8G8B8A8_UNorm_sRGB => Rgba8UnormSrgb,
+        R8G8B8A8_SNorm => Rgba8Snorm,
+        R16G16_Typeless => R16G16Typeless,
+        R16G16_Float => R16G16Float,
+        R16G16_UNorm => R16G16Unorm,
+        R16G16_SNorm => R16G16Snorm,
+        R32_Typeless => R32Typeless,
+        R32_Float => R32Float,
+        R8G8_Typeless => Rg8Typeless,
+        R8G8_UNorm => Rg8Unorm,
+        R8G8_SNorm => Rg8Snorm,
+        R16_Typeless => R16Typeless,
+        R16_Float => R16Float,
+        R16_UNorm => R16Unorm,
+        R16_SNorm => R16Snorm,
+        R8_Typeless => R8Typeless,
+        R8_UNorm => R8Unorm,
+        R8_SNorm => R8Snorm,
+        A8_UNorm => A8Unorm,
+        R9G9B9E5_SharedExp => R9G9B9E5SharedExp,
+        R8G8_B8G8_UNorm => R8G8B8G8Unorm,
+        G8R8_G8B8_UNorm => G8R8G8B8Unorm,
+        BC1_Typeless => Bc1Typeless,
+        BC1_UNorm => Bc1Unorm,
+        BC1_UNorm_sRGB => Bc1UnormSrgb,
+        BC2_Typeless => Bc2Typeless,
+        BC2_UNorm => Bc2Unorm,
+        BC2_UNorm_sRGB => Bc2UnormSrgb,
+        BC3_Typeless => Bc3Typeless,
+        BC3_UNorm => Bc3Unorm,
+        BC3_UNorm_sRGB => Bc3UnormSrgb,
+        BC4_Typeless => Bc4Typeless,
+        BC4_UNorm => Bc4Unorm,
+        BC4_SNorm => Bc4Snorm,
+        BC5_Typeless => Bc5Typeless,
+        BC5_UNorm => Bc5Unorm,
+        BC5_SNorm => Bc5Snorm,
+        B5G6R5_UNorm => B5G6R5Unorm,
+        B5G5R5A1_UNorm => B5G5R5A1Unorm,
+        B8G8R8A8_Typeless => Bgra8Typeless,
+        B8G8R8A8_UNorm => Bgra8Unorm,
+        B8G8R8X8_Typeless => Bgrx8Typeless,
+        B8G8R8X8_UNorm => Bgrx8Unorm,
+        R10G10B10_XR_Bias_A2_UNorm => R10G10B10XrBiasA2Unorm,
+        B8G8R8A8_UNorm_sRGB => Bgra8UnormSrgb,
+        B8G8R8X8_UNorm_sRGB => Bgrx8UnormSrgb,
+        BC6H_Typeless => Bc6hTypeless,
+        BC6H_UF16 => Bc6hUf16,
+        BC6H_SF16 => Bc6hSf16,
+        BC7_Typeless => Bc7Typeless,
+        BC7_UNorm => Bc7Unorm,
+        BC7_UNorm_sRGB => Bc7UnormSrgb,
+        AYUV => Ayuv,
+        Y410 => Y410,
+        Y416 => Y416,
+        YUY2 => Yuy2,
+        Y210 => Y210,
+        Y216 => Y216,
+        B4G4R4A4_UNorm => B4G4R4A4Unorm,
     }
 
     pub fn from_image_format(value: ImageFormat) -> Option<Self> {
@@ -434,6 +366,11 @@ mod tests {
 
     #[test]
     fn typeless_dxgi_formats_remain_typed_and_convertible() {
+        assert_eq!(
+            Format::from_dxgi(DxgiFormat::Unknown),
+            Some(Format::Unknown)
+        );
+        assert_eq!(Format::Unknown.to_dxgi(), None);
         assert_eq!(
             Format::from_dxgi(DxgiFormat::BC1_Typeless),
             Some(Format::Bc1Typeless)

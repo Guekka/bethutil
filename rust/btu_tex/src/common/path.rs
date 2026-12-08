@@ -20,21 +20,26 @@ impl NormalizedPath {
         let path = normalize(path.as_ref());
         let prefix = normalize(prefix.as_ref());
         let prefix = prefix.trim_matches('/');
-        let start = if prefix.is_empty() {
-            0
-        } else {
-            path.char_indices()
-                .filter(|(index, _)| *index == 0 || path.as_bytes().get(index - 1) == Some(&b'/'))
-                .find_map(|(index, _)| {
-                    let suffix = path.get(index..)?.strip_prefix(prefix)?;
-                    let end = index + prefix.len();
-                    (suffix.is_empty() || suffix.starts_with('/'))
-                        .then_some(if !suffix.is_empty() { end + 1 } else { end })
-                })
-                .unwrap_or(0)
-        };
+        if prefix.is_empty() {
+            return Self(path);
+        }
 
-        Self(path[start..].to_owned())
+        let start = std::iter::once(0)
+            .chain(path.match_indices('/').map(|(index, _)| index + 1))
+            .find_map(|index| {
+                let suffix = path.get(index..)?.strip_prefix(prefix)?;
+                let end = index + prefix.len();
+                if suffix.is_empty() {
+                    Some(end)
+                } else {
+                    suffix.strip_prefix('/').map(|_| end + 1)
+                }
+            });
+
+        match start {
+            Some(start) => Self(path[start..].to_owned()),
+            None => Self(path),
+        }
     }
 
     /// Returns the normalized path text using `/` separators.
@@ -73,6 +78,14 @@ mod tests {
         assert_eq!(
             NormalizedPath::new("notfoo/foo/foo/bar.dds", "foo/foo").as_str(),
             "bar.dds"
+        );
+        assert_eq!(
+            NormalizedPath::new("xfoo/foo/foo/foo", "foo/foo").as_str(),
+            "foo"
+        );
+        assert_eq!(
+            NormalizedPath::new("mods/textures//rock.dds", TEXTURES_PREFIX).as_str(),
+            "/rock.dds"
         );
     }
 }

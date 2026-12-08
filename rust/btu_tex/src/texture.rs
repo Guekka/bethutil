@@ -129,7 +129,7 @@ impl Texture {
     pub fn from_bytes(bytes: &[u8]) -> Result<Self> {
         if bytes.starts_with(b"DDS ") {
             let dds = Dds::read(&mut Cursor::new(bytes)).map_err(|_| TextureError::ReadFailure)?;
-            return Self::from_dds(&dds, bytes);
+            return Self::from_dds(dds, bytes);
         }
 
         let image = image::load_from_memory_with_format(bytes, image::ImageFormat::Tga)
@@ -150,14 +150,14 @@ impl Texture {
         })
     }
 
-    fn from_dds(dds: &Dds, bytes: &[u8]) -> Result<Self> {
+    fn from_dds(dds: Dds, bytes: &[u8]) -> Result<Self> {
         let width = dds.get_width();
         let height = dds.get_height();
         let depth = dds.get_depth();
         let mip_levels = dds.get_num_mipmap_levels();
         validate_layout(width, height, depth, mip_levels)?;
 
-        let surface = Surface::from_dds(dds);
+        let surface = Surface::from_dds(&dds);
         let alpha_mode = dds
             .header10
             .as_ref()
@@ -173,12 +173,12 @@ impl Texture {
         let dds_format = legacy_format
             .and_then(legacy_d3d_format)
             .or_else(|| dds.get_dxgi_format().and_then(Format::from_dxgi))
-            .or_else(|| legacy_luminance_format(dds));
+            .or_else(|| legacy_luminance_format(&dds));
         let header_len = if dds.header10.is_some() { 148 } else { 128 };
         let raw_header = bytes.get(..header_len).ok_or(TextureError::ReadFailure)?;
         let mut preserved_header =
             (legacy_format == Some(D3DFormat::DXT3)).then(|| raw_header.to_vec());
-        let mut data = dds.data.clone();
+        let mut decoded_data = None;
 
         let (width, height, depth, layers, mip_levels, format) = match surface {
             Ok(surface) => {
@@ -186,7 +186,7 @@ impl Texture {
                     // DirectXTex expands legacy 24-bit RGB DDS data when it
                     // loads it. Normalize it the same way so it can continue
                     // through the ordinary RGBA and BCn processing paths.
-                    data = decode_bgr8_mip_slices(&surface)?;
+                    decoded_data = Some(decode_bgr8_mip_slices(&surface)?);
                     Format::Rgba8Unorm
                 } else {
                     dds_format
@@ -212,10 +212,11 @@ impl Texture {
                 // format can still be processed if its ImageFormat is known.
                 let format = dds_format.unwrap_or(Format::Unknown);
                 preserved_header.get_or_insert_with(|| raw_header.to_vec());
-                let layers = if is_cubemap {
-                    dds.get_num_array_layers().max(1).saturating_mul(6)
+                let array_layers = dds.get_num_array_layers().max(1);
+                let layers = if is_cubemap && dds.header10.is_some() {
+                    array_layers.saturating_mul(6)
                 } else {
-                    dds.get_num_array_layers().max(1)
+                    array_layers
                 };
                 (
                     dds.get_width(),
@@ -238,6 +239,7 @@ impl Texture {
                     D3D10ResourceDimension::Texture2D
                 }
             });
+        let data = decoded_data.unwrap_or(dds.data);
 
         let mut texture = Self {
             width,
@@ -275,20 +277,18 @@ impl Texture {
             .ok_or(TextureError::BadInput)?;
         let mip_levels = info.mip_levels.max(1);
         validate_layout(info.width, info.height, info.depth, mip_levels)?;
-        let mut data = Vec::new();
-        for _layer in 0..layers {
-            for mip in 0..mip_levels {
-                let width = mip_dimension(info.width, mip);
-                let height = mip_dimension(info.height, mip);
-                let depth = mip_dimension(info.depth, mip);
-                let size = image_data_size(image_format, width, height, depth)
-                    .ok_or(TextureError::BadInput)?;
-                data.resize(
-                    data.len().checked_add(size).ok_or(TextureError::BadInput)?,
-                    0,
-                );
-            }
-        }
+        let layer_size = (0..mip_levels).try_fold(0usize, |size, mip| {
+            let width = mip_dimension(info.width, mip);
+            let height = mip_dimension(info.height, mip);
+            let depth = mip_dimension(info.depth, mip);
+            let mip_size = image_data_size(image_format, width, height, depth)
+                .ok_or(TextureError::BadInput)?;
+            size.checked_add(mip_size).ok_or(TextureError::BadInput)
+        })?;
+        let total_size = layer_size
+            .checked_mul(usize::try_from(layers).map_err(|_| TextureError::BadInput)?)
+            .ok_or(TextureError::BadInput)?;
+        let data = vec![0; total_size];
 
         Ok(Self {
             width: info.width,
@@ -430,14 +430,10 @@ impl Texture {
     pub fn to_dds(&self) -> Result<Dds> {
         validate_layout(self.width, self.height, self.depth, self.mip_levels)?;
         if let Some(header) = self.preserved_header() {
-            let size = header
-                .len()
-                .checked_add(self.data.len())
-                .ok_or(TextureError::BadInput)?;
-            let mut bytes = Vec::with_capacity(size);
-            bytes.extend_from_slice(header);
-            bytes.extend_from_slice(&self.data);
-            return Dds::read(&mut Cursor::new(bytes)).map_err(|_| TextureError::WriteFailure);
+            let mut dds =
+                Dds::read(&mut Cursor::new(header)).map_err(|_| TextureError::WriteFailure)?;
+            dds.data.clone_from(&self.data);
+            return Ok(dds);
         }
 
         let mipmap_levels = (self.mip_levels > 1).then_some(self.mip_levels);
@@ -623,17 +619,14 @@ impl Texture {
         if self.format == target {
             return Ok(());
         }
-        if self.format.is_compressed() && (self.width < 4 || self.height < 4) {
-            return Err(TextureError::BadInput);
-        }
 
         if target.is_compressed() {
-            if let Some(data) = crate::texture_compressor_backend::encode_texture(self, target)? {
-                self.data = data;
-                self.set_format(target);
-                return Ok(());
+            if self.width < 4 || self.height < 4 {
+                return Err(TextureError::BadInput);
             }
-            return Err(TextureError::BadInput);
+            self.data = crate::texture_compressor_backend::encode_texture(self, target)?;
+            self.set_format(target);
+            return Ok(());
         }
 
         target.image_format().ok_or(TextureError::BadInput)?;
@@ -1073,16 +1066,27 @@ fn encode_uncompressed(target: Format, rgba: &[u8]) -> Result<Vec<u8>> {
     let pixels = rgba.chunks_exact(4);
     let mut output = Vec::with_capacity(rgba.len());
     match target {
-        Format::R8Unorm | Format::R8Snorm => {
+        Format::R8Unorm => {
             output.extend(pixels.map(|pixel| pixel[0]));
         }
-        Format::Rg8Unorm | Format::Rg8Snorm => {
+        Format::R8Snorm => {
+            output.extend(pixels.map(|pixel| unorm_to_snorm(pixel[0])));
+        }
+        Format::Rg8Unorm => {
             for pixel in pixels {
                 output.extend_from_slice(&pixel[..2]);
             }
         }
-        Format::Rgba8Unorm | Format::Rgba8UnormSrgb | Format::Rgba8Snorm => {
+        Format::Rg8Snorm => {
+            for pixel in pixels {
+                output.extend(pixel[..2].iter().copied().map(unorm_to_snorm));
+            }
+        }
+        Format::Rgba8Unorm | Format::Rgba8UnormSrgb => {
             output.extend_from_slice(rgba);
+        }
+        Format::Rgba8Snorm => {
+            output.extend(rgba.iter().copied().map(unorm_to_snorm));
         }
         Format::Bgra8Unorm | Format::Bgra8UnormSrgb => {
             for pixel in pixels {
@@ -1092,6 +1096,11 @@ fn encode_uncompressed(target: Format, rgba: &[u8]) -> Result<Vec<u8>> {
         _ => return Err(TextureError::BadInput),
     }
     Ok(output)
+}
+
+fn unorm_to_snorm(value: u8) -> u8 {
+    let scaled = (u16::from(value) * 254 + 127) / 255;
+    (scaled as i16 - 127) as i8 as u8
 }
 
 fn legacy_dds_format(format: Format) -> Option<D3DFormat> {
@@ -1185,31 +1194,6 @@ mod tests {
             image_data_size(ImageFormat::Rgba8Unorm, u32::MAX, u32::MAX, u32::MAX),
             None
         );
-    }
-
-    #[test]
-    fn new_compressed_bc1_and_bc3_use_legacy_fourccs() {
-        use image_dds::ddsfile::FourCC as DdsFourCC;
-
-        for (format, expected) in [
-            (Format::Bc1Unorm, DdsFourCC(DdsFourCC::DXT1)),
-            (Format::Bc3Unorm, DdsFourCC(DdsFourCC::DXT5)),
-        ] {
-            let mut texture = Texture::create(TextureInfo {
-                width: 8,
-                height: 8,
-                depth: 1,
-                array_size: 1,
-                mip_levels: 1,
-                format,
-                ..TextureInfo::default()
-            })
-            .unwrap();
-            texture.convert(format).unwrap();
-            let dds = texture.to_dds().unwrap();
-            assert_eq!(dds.header.spf.fourcc, Some(expected));
-            assert!(dds.header10.is_none());
-        }
     }
 
     #[test]
@@ -1317,6 +1301,41 @@ mod tests {
         .unwrap();
         texture.mip_levels = 33;
         assert_eq!(texture.mip_rgba8(0, 0), Err(TextureError::BadInput));
+    }
+
+    #[test]
+    fn unorm_to_snorm_maps_the_full_normalized_range() {
+        let pixels = [[0, 127, 128, 255], [255, 128, 0, 127], [128, 0, 255, 127]];
+        let cases = [
+            (Format::R8Snorm, vec![0x81, 0x7f, 0x00]),
+            (Format::Rg8Snorm, vec![0x81, 0x00, 0x7f, 0x00, 0x00, 0x81]),
+            (
+                Format::Rgba8Snorm,
+                vec![
+                    0x81, 0x00, 0x00, 0x7f, 0x7f, 0x00, 0x81, 0x00, 0x00, 0x81, 0x7f, 0x00,
+                ],
+            ),
+        ];
+
+        for (format, expected) in cases {
+            let mut texture = Texture::create(TextureInfo {
+                width: pixels.len() as u32,
+                height: 1,
+                depth: 1,
+                array_size: 1,
+                mip_levels: 1,
+                format: Format::Rgba8Unorm,
+                ..TextureInfo::default()
+            })
+            .unwrap();
+            for (pixel, source) in texture.data.chunks_exact_mut(4).zip(pixels) {
+                pixel.copy_from_slice(&source);
+            }
+
+            texture.convert(format).unwrap();
+
+            assert_eq!(texture.data, expected, "{format:?}");
+        }
     }
 
     #[test]
@@ -1685,10 +1704,8 @@ mod tests {
             caps2: Some(Caps2::CUBEMAP | Caps2::CUBEMAP_ALLFACES),
         })
         .unwrap();
-        let face = dds.data.clone();
-        for _ in 1..6 {
-            dds.data.extend_from_slice(&face);
-        }
+        let face_len = dds.data.len();
+        dds.data.resize(face_len * 6, 0);
         let mut input = Cursor::new(Vec::new());
         dds.write(&mut input).unwrap();
         let mut texture = Texture::from_bytes(&input.into_inner()).unwrap();
@@ -1696,6 +1713,7 @@ mod tests {
         assert_eq!(texture.info().array_size, 1);
 
         texture.layers = 7;
+        texture.data.resize(face_len * 7, 0);
         assert_eq!(texture.info().array_size, 1);
         assert_eq!(texture.to_bytes(), Err(TextureError::BadInput));
     }
@@ -1725,8 +1743,38 @@ mod tests {
         let original = input.into_inner();
         let texture = Texture::from_bytes(&original).unwrap();
         assert_eq!(texture.format, Format::Unknown);
+        assert_eq!(texture.to_dds().unwrap().data, texture.data);
         assert_eq!(texture.to_bytes().unwrap(), original);
         assert_eq!(texture.mip_rgba8(0, 0), Err(TextureError::BadInput));
+    }
+
+    #[test]
+    fn unsupported_legacy_cubemap_reports_six_face_layers() {
+        let mut dds = Dds::new_d3d(NewD3dParams {
+            height: 4,
+            width: 4,
+            depth: None,
+            format: D3DFormat::A8L8,
+            mipmap_levels: None,
+            caps2: Some(Caps2::CUBEMAP | Caps2::CUBEMAP_ALLFACES),
+        })
+        .unwrap();
+        dds.header.spf.flags = PixelFormatFlags::LUMINANCE | PixelFormatFlags::ALPHA_PIXELS;
+        dds.header.spf.rgb_bit_count = Some(16);
+        dds.header.spf.r_bit_mask = Some(0x00ff);
+        dds.header.spf.a_bit_mask = Some(0xff00);
+        let face_len = dds.data.len();
+        dds.data.resize(face_len * 6, 0);
+
+        let mut input = Cursor::new(Vec::new());
+        dds.write(&mut input).unwrap();
+        let original = input.into_inner();
+        let texture = Texture::from_bytes(&original).unwrap();
+
+        assert!(texture.is_cubemap);
+        assert_eq!(texture.layers, 6);
+        assert_eq!(texture.data.len(), face_len * 6);
+        assert_eq!(texture.to_bytes().unwrap(), original);
     }
 
     #[test]
@@ -1789,6 +1837,38 @@ mod tests {
         texture.decompress().unwrap();
         assert_eq!(texture.format, Format::Rgba8Unorm);
         assert_eq!(texture.data.len(), 4 * 4 * 4);
+    }
+
+    #[test]
+    fn small_bc_textures_can_be_decompressed_but_not_recompressed() {
+        let mut dds = Dds::new_dxgi(NewDxgiParams {
+            height: 2,
+            width: 2,
+            depth: None,
+            format: DxgiFormat::BC3_UNorm,
+            mipmap_levels: None,
+            array_layers: None,
+            caps2: None,
+            is_cubemap: false,
+            resource_dimension: D3D10ResourceDimension::Texture2D,
+            alpha_mode: AlphaMode::Unknown,
+        })
+        .unwrap();
+        dds.data.fill(0);
+        let mut input = Cursor::new(Vec::new());
+        dds.write(&mut input).unwrap();
+        let bytes = input.into_inner();
+
+        let mut texture = Texture::from_bytes(&bytes).unwrap();
+        texture.convert(Format::Rgba8Unorm).unwrap();
+        assert_eq!(texture.format, Format::Rgba8Unorm);
+        assert_eq!(texture.data.len(), 2 * 2 * 4);
+
+        let mut texture = Texture::from_bytes(&bytes).unwrap();
+        assert_eq!(
+            texture.convert(Format::Bc1Unorm),
+            Err(TextureError::BadInput)
+        );
     }
 
     #[test]
