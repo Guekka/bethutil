@@ -10,13 +10,9 @@ use texture_compressor::{
 
 pub(crate) fn encode_texture(source: &Texture, target: Format) -> Result<Option<Vec<u8>>> {
     let data = match target {
-        Format::Bc1Unorm | Format::Bc1UnormSrgb => {
-            encode_rgba8_texture(source, BlockFormat::Bc1, Effort::Quality, true)?
-        }
-        Format::Bc2Unorm | Format::Bc2UnormSrgb => encode_bc2(source)?,
-        Format::Bc3Unorm | Format::Bc3UnormSrgb => {
-            encode_rgba8_texture(source, BlockFormat::Bc3, Effort::Quality, false)?
-        }
+        Format::Bc1Unorm => encode_rgba8_texture(source, BlockFormat::Bc1, Effort::Quality, true)?,
+        Format::Bc2Unorm => encode_bc2(source)?,
+        Format::Bc3Unorm => encode_rgba8_texture(source, BlockFormat::Bc3, Effort::Quality, false)?,
         Format::Bc4Unorm => encode_rgba8_texture(source, BlockFormat::Bc4, Effort::Quality, false)?,
         Format::Bc4Snorm => {
             let mut data = encode_rgba8_texture(source, BlockFormat::Bc4, Effort::Quality, false)?;
@@ -31,16 +27,14 @@ pub(crate) fn encode_texture(source: &Texture, target: Format) -> Result<Option<
         }
         Format::Bc6hUf16 => encode_bc6h(source, BlockFormat::Bc6hUf16)?,
         Format::Bc6hSf16 => encode_bc6h(source, BlockFormat::Bc6hSf16)?,
-        Format::Bc7Unorm | Format::Bc7UnormSrgb => {
-            encode_rgba8_texture(source, BlockFormat::Bc7, Effort::Fast, false)?
-        }
+        Format::Bc7Unorm => encode_rgba8_texture(source, BlockFormat::Bc7, Effort::Fast, false)?,
         _ => return Ok(None),
     };
     Ok(Some(data))
 }
 
 fn rgba8_mip(source: &Texture, layer: u32, mip: u32) -> Result<Cow<'_, [u8]>> {
-    if matches!(source.format, Format::Rgba8Unorm | Format::Rgba8UnormSrgb) {
+    if source.format == Format::Rgba8Unorm {
         Ok(Cow::Borrowed(source.mip_data(layer, mip)?))
     } else {
         Ok(Cow::Owned(source.mip_rgba8(layer, mip)?))

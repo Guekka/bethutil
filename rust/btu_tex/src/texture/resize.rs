@@ -156,19 +156,13 @@ impl Texture {
 
     fn pixel_type(&self) -> Option<PixelType> {
         match self.format {
-            Format::R8Typeless | Format::R8Unorm | Format::R8Snorm => Some(PixelType::U8),
-            Format::Rg8Typeless | Format::Rg8Unorm | Format::Rg8Snorm => Some(PixelType::U8x2),
-            Format::Rgba8Typeless
-            | Format::Rgba8Unorm
-            | Format::Rgba8UnormSrgb
-            | Format::Rgba8Snorm
-            | Format::Bgra8Typeless
-            | Format::Bgra8Unorm
-            | Format::Bgra8UnormSrgb => Some(PixelType::U8x4),
-            Format::R32Typeless | Format::R32Float => Some(PixelType::F32),
-            Format::R32G32Typeless | Format::R32G32Float => Some(PixelType::F32x2),
-            Format::R32G32B32Typeless | Format::R32G32B32Float => Some(PixelType::F32x3),
-            Format::R32G32B32A32Typeless | Format::R32G32B32A32Float => Some(PixelType::F32x4),
+            Format::R8Unorm | Format::R8Snorm => Some(PixelType::U8),
+            Format::Rg8Unorm | Format::Rg8Snorm => Some(PixelType::U8x2),
+            Format::Rgba8Unorm | Format::Rgba8Snorm | Format::Bgra8Unorm => Some(PixelType::U8x4),
+            Format::R32Float => Some(PixelType::F32),
+            Format::R32G32Float => Some(PixelType::F32x2),
+            Format::R32G32B32Float => Some(PixelType::F32x3),
+            Format::R32G32B32A32Float => Some(PixelType::F32x4),
             _ => None,
         }
     }

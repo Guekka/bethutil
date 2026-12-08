@@ -340,18 +340,19 @@ fn unsupported_dxgi_surface_loads_and_saves_without_losing_bytes() {
 }
 
 #[test]
-fn typeless_bc1_keeps_its_format_and_can_be_decompressed() {
+fn typeless_bc1_normalizes_and_can_be_decompressed() {
     let header = Header::Dx10(Dx10Header::new_image(4, 4, DxgiFormat::BC1_TYPELESS));
     let original = dds_bytes(&header, &[0; 8]);
     let mut texture = Texture::from_bytes(&original).unwrap();
 
-    assert_eq!(texture.format, Format::Bc1Typeless);
+    assert_eq!(texture.format, Format::Bc1Unorm);
+    assert_eq!(texture.format.to_dxgi(), Some(DxgiFormat::BC1_UNORM));
     let saved = texture.to_bytes().unwrap();
     let saved_header =
         Header::read(&mut Cursor::new(saved.as_slice()), &ParseOptions::default()).unwrap();
     assert_eq!(
-        saved_header.dx10().unwrap().dxgi_format,
-        DxgiFormat::BC1_TYPELESS
+        ::dds::Format::from_header(&saved_header).unwrap(),
+        ::dds::Format::BC1_UNORM
     );
 
     texture.decompress().unwrap();

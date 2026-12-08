@@ -346,34 +346,21 @@ fn best_output_format(
 fn can_encode_bc5_normal(current_format: Format) -> bool {
     matches!(
         current_format,
-        Format::Rg8Typeless
-            | Format::Rg8Unorm
-            | Format::R16G16Typeless
+        Format::Rg8Unorm
             | Format::R16G16Unorm
-            | Format::R16G16B16A16Typeless
             | Format::R16G16B16A16Unorm
-            | Format::Rgba8Typeless
             | Format::Rgba8Unorm
-            | Format::Bc1Typeless
             | Format::Bc1Unorm
-            | Format::Bc2Typeless
             | Format::Bc2Unorm
-            | Format::Bc3Typeless
             | Format::Bc3Unorm
-            | Format::Bc5Typeless
             | Format::Bc5Unorm
-            | Format::Bgra8Typeless
             | Format::Bgra8Unorm
-            | Format::Bc7Typeless
             | Format::Bc7Unorm
     )
 }
 
 fn is_single_channel_unorm(current_format: Format) -> bool {
-    matches!(
-        current_format,
-        Format::R8Typeless | Format::R8Unorm | Format::Bc4Typeless | Format::Bc4Unorm
-    )
+    matches!(current_format, Format::R8Unorm | Format::Bc4Unorm)
 }
 
 fn can_be_compressed(dim: Dimension) -> bool {

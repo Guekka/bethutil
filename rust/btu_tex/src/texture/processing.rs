@@ -75,11 +75,11 @@ impl Texture {
         }
         let surface = self.rgba8_surface_mips(mip_levels)?;
         match self.format {
-            Format::Bc4Typeless | Format::Bc4Unorm => {
+            Format::Bc4Unorm => {
                 self.data = surface.chunks_exact(4).map(|p| p[0]).collect();
                 self.set_format(Format::R8Unorm);
             }
-            Format::Bc5Typeless | Format::Bc5Unorm => {
+            Format::Bc5Unorm => {
                 self.data = surface.chunks_exact(4).flat_map(|p| [p[0], p[1]]).collect();
                 self.set_format(Format::Rg8Unorm);
             }
@@ -152,10 +152,10 @@ fn encode_uncompressed(target: Format, rgba: &[u8]) -> Result<Vec<u8>> {
                 output.extend_from_slice(&pixel[..2]);
             }
         }
-        Format::Rgba8Unorm | Format::Rgba8UnormSrgb | Format::Rgba8Snorm => {
+        Format::Rgba8Unorm | Format::Rgba8Snorm => {
             output.extend_from_slice(rgba);
         }
-        Format::Bgra8Unorm | Format::Bgra8UnormSrgb => {
+        Format::Bgra8Unorm => {
             for pixel in pixels {
                 output.extend_from_slice(&[pixel[2], pixel[1], pixel[0], pixel[3]]);
             }
