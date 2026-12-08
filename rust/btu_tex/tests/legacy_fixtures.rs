@@ -40,6 +40,11 @@ fn dds_files(directory: &Path) -> std::io::Result<Vec<PathBuf>> {
 }
 
 fn assert_same_layout(left: &Texture, right: &Texture) {
+    assert_same_layout_except_format(left, right);
+    assert_eq!(left.info().format, right.info().format);
+}
+
+fn assert_same_layout_except_format(left: &Texture, right: &Texture) {
     let left = left.info();
     let right = right.info();
     assert_eq!(left.width, right.width);
@@ -47,9 +52,20 @@ fn assert_same_layout(left: &Texture, right: &Texture) {
     assert_eq!(left.depth, right.depth);
     assert_eq!(left.array_size, right.array_size);
     assert_eq!(left.mip_levels, right.mip_levels);
-    assert_eq!(left.format, right.format);
     assert_eq!(left.alpha_mode, right.alpha_mode);
     assert_eq!(left.is_cubemap, right.is_cubemap);
+}
+
+fn mip_has_transparency(texture: &Texture, mip: u32) -> bool {
+    let info = texture.info();
+    let layers = info.array_size * if info.is_cubemap { 6 } else { 1 };
+    (0..layers).any(|layer| {
+        texture
+            .mip_rgba8(layer, mip)
+            .expect("decode fixture mip")
+            .chunks_exact(4)
+            .any(|pixel| pixel[3] != 255)
+    })
 }
 
 fn assert_expected(
@@ -220,11 +236,25 @@ fn legacy_optimize_pipeline_output_remains_compatible() {
         let relative = input_path.strip_prefix(&input_root).unwrap();
         let expected_path = expected_root.join(relative);
         let mut texture = Texture::load(&input_path).expect("load optimize input");
+        let source_top_mip_is_opaque = !mip_has_transparency(&texture, 0);
+        let source_lower_mips_have_alpha =
+            (1..texture.mip_levels).any(|mip| mip_has_transparency(&texture, mip));
         let path_bytes = input_path.to_string_lossy();
-        let steps = compute_texture_steps(&texture, path_bytes.as_bytes(), &settings);
+        let steps = compute_texture_steps(&texture, path_bytes.as_bytes(), &settings)
+            .expect("plan optimize pipeline");
+        let rebuilds_mips = steps.resize.is_some() || steps.mipmaps;
         optimize_texture(&mut texture, steps).expect("run optimize pipeline");
         let expected = Texture::load(&expected_path).expect("load optimize expected output");
-        assert_same_layout(&texture, &expected);
+        if texture.info().format == expected.info().format {
+            assert_same_layout(&texture, &expected);
+        } else {
+            // If resizing discards all source mips except mip zero, alpha confined to
+            // lower source mips no longer requires BC7 in the rebuilt output.
+            assert!(rebuilds_mips && source_top_mip_is_opaque && source_lower_mips_have_alpha);
+            assert_eq!(texture.info().format, Format::BC1_UNorm);
+            assert_eq!(expected.info().format, Format::BC7_UNorm);
+            assert_same_layout_except_format(&texture, &expected);
+        }
         let error = mse(&texture, &expected).expect("compare optimized texture");
         assert!(
             error <= 0.002,

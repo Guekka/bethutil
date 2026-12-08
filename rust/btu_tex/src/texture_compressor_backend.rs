@@ -55,9 +55,15 @@ fn encode_rgba8_texture(
             let plane_len = plane_len(width, height, 4)?;
 
             for z in 0..depth as usize {
-                let start = z.checked_mul(plane_len).ok_or(TextureError::BadInput)?;
-                let end = start.checked_add(plane_len).ok_or(TextureError::BadInput)?;
-                let pixels = rgba.get(start..end).ok_or(TextureError::BadInput)?;
+                let start = z.checked_mul(plane_len).ok_or(TextureError::SizeOverflow)?;
+                let end = start
+                    .checked_add(plane_len)
+                    .ok_or(TextureError::SizeOverflow)?;
+                let pixels = rgba.get(start..end).ok_or_else(|| {
+                    TextureError::invalid_data(
+                        "RGBA source data is shorter than its texture dimensions",
+                    )
+                })?;
                 output.extend_from_slice(&encode_rgba8_plane(
                     pixels,
                     width,
@@ -82,21 +88,24 @@ fn encode_rgba8_plane(
 ) -> Result<Vec<u8>> {
     let stride = (width as usize)
         .checked_mul(4)
-        .ok_or(TextureError::BadInput)?;
-    let image =
-        ImageView::rgba8(rgba, width, height, stride).map_err(|_| TextureError::BadInput)?;
+        .ok_or(TextureError::SizeOverflow)?;
+    let image = ImageView::rgba8(rgba, width, height, stride).map_err(|source| {
+        TextureError::processing(format!("compress texture as {format:?}"), source)
+    })?;
     let mut settings = Settings::new(format, effort);
     if bc1_punch_through && rgba.chunks_exact(4).any(|pixel| pixel[3] < 255) {
         settings = settings.with_alpha(AlphaPolicy::PunchThrough { threshold: 128 });
     }
-    texture_compressor::encode_parallel(image, &settings).map_err(|_| TextureError::BadInput)
+    texture_compressor::encode_parallel(image, &settings).map_err(|source| {
+        TextureError::processing(format!("compress texture as {format:?}"), source)
+    })
 }
 
 fn plane_len(width: u32, height: u32, channels: usize) -> Result<usize> {
     (width as usize)
         .checked_mul(height as usize)
         .and_then(|pixels| pixels.checked_mul(channels))
-        .ok_or(TextureError::BadInput)
+        .ok_or(TextureError::SizeOverflow)
 }
 
 #[cfg(test)]
@@ -112,7 +121,7 @@ mod tests {
             mip_levels: 1,
             format: Format::R8G8B8A8_UNorm,
             alpha_mode: image_dds::ddsfile::AlphaMode::Unknown,
-            is_cubemap: 0,
+            is_cubemap: false,
         })
         .unwrap();
         for y in 0..texture.height {

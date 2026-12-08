@@ -59,15 +59,17 @@ fn run_once(input: &Path, output: &Path, settings: &Settings) -> Result<Sample, 
     let mut texture = Texture::load(input)?;
     let load = started.elapsed().as_secs_f64();
     let input_info = texture.info();
-    let decompression = format_is_compressed(input_info.format);
 
     let started = Instant::now();
     let path_bytes = input.to_string_lossy();
-    let steps = compute_texture_steps(&texture, path_bytes.as_bytes(), settings);
+    let steps = compute_texture_steps(&texture, path_bytes.as_bytes(), settings)?;
+    let has_transform = steps.resize.is_some() || steps.add_transparent_alpha || steps.mipmaps;
+    let will_process = has_transform || input_info.format != steps.best_format;
+    let decompression = will_process && format_is_compressed(input_info.format);
     optimize_texture(&mut texture, steps)?;
     let optimize = started.elapsed().as_secs_f64();
     let output_info = texture.info();
-    let compression = format_is_compressed(steps.best_format) && (steps.convert || decompression);
+    let compression = will_process && format_is_compressed(output_info.format);
 
     let started = Instant::now();
     texture.save(output)?;
@@ -175,7 +177,7 @@ fn run() -> Result<(), String> {
         .len();
 
     println!(
-        "{{\"backend\":\"rust-fast\",\"pipeline\":\"optimize-sse\",\"runs\":{runs},\"warmups\":{warmups},\"median_wall_seconds\":{},\"median_phase_seconds\":{{\"load\":{},\"compute_steps_and_optimize\":{},\"save\":{}}},\"input\":{},\"output\":{},\"effective_operations\":{{\"decompression\":{},\"resize\":{},\"mipmaps\":{},\"compression\":{}}},\"wall_samples_seconds\":{},\"phase_samples_seconds\":{{\"load\":{},\"compute_steps_and_optimize\":{},\"save\":{}}},\"optimization_steps\":{{\"resize\":{},\"add_transparent_alpha\":{},\"mipmaps\":{},\"best_format\":{},\"convert\":{}}},\"output_bytes\":{}}}",
+        "{{\"backend\":\"rust-fast\",\"pipeline\":\"optimize-sse\",\"runs\":{runs},\"warmups\":{warmups},\"median_wall_seconds\":{},\"median_phase_seconds\":{{\"load\":{},\"compute_steps_and_optimize\":{},\"save\":{}}},\"input\":{},\"output\":{},\"effective_operations\":{{\"decompression\":{},\"resize\":{},\"mipmaps\":{},\"compression\":{}}},\"wall_samples_seconds\":{},\"phase_samples_seconds\":{{\"load\":{},\"compute_steps_and_optimize\":{},\"save\":{}}},\"optimization_steps\":{{\"resize\":{},\"add_transparent_alpha\":{},\"filter_alpha\":{},\"mipmaps\":{},\"best_format\":{},\"convert\":{}}},\"output_bytes\":{}}}",
         median(&wall),
         median(&load),
         median(&optimize),
@@ -192,6 +194,7 @@ fn run() -> Result<(), String> {
         json_array(&save),
         resize,
         bool_json(last.steps.add_transparent_alpha),
+        bool_json(last.steps.filter_alpha),
         bool_json(last.steps.mipmaps),
         dxgi_format_to_raw(last.steps.best_format),
         bool_json(last.steps.convert),

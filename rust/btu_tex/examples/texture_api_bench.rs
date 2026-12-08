@@ -43,7 +43,11 @@ fn run_operation(operation: &str, input: &[u8]) -> Result<(Vec<u8>, Phases), Tex
         "bc4" => texture.convert(Format::BC4_UNorm)?,
         "bc5" => texture.convert(Format::BC5_UNorm)?,
         "bc7" => texture.convert(Format::BC7_UNorm)?,
-        _ => return Err(TextureError::BadInput),
+        _ => {
+            return Err(TextureError::InvalidData {
+                reason: "unknown benchmark operation",
+            });
+        }
     }
     phases.operation = started.elapsed().as_secs_f64();
 
