@@ -63,6 +63,10 @@ impl TextureResizer {
         if texture.format.is_compressed() {
             texture.decompress_top_mips(1)?;
         }
+        if texture.format == Format::R16G16B16A16_FLOAT {
+            texture.data = texture.rgba32f_surface_mips(texture.mip_levels)?;
+            texture.set_format(Format::R32G32B32A32_FLOAT);
+        }
         if PixelEncoding::for_format(texture.format).is_none() {
             texture.data = texture.rgba8_surface()?;
             texture.set_format(Format::R8G8B8A8_UNORM);

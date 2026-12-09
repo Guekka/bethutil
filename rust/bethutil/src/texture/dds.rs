@@ -68,7 +68,14 @@ impl Texture {
         let is_cubemap = header.is_cube_map();
         let layers = array_layers(&header, is_cubemap);
         let mip_levels = header.mipmap_count().get();
-        let alpha_mode = u32::from(header.alpha_mode());
+        let alpha_mode = match &header {
+            Header::Dx9(dx9)
+                if matches!(&dx9.pixel_format, Dx9PixelFormat::FourCC(FourCC::DXT4)) =>
+            {
+                u32::from(AlphaMode::Premultiplied)
+            }
+            _ => u32::from(header.alpha_mode()),
+        };
         let resource_dimension = header.dx10().map_or_else(
             || {
                 if header.is_volume() || depth > 1 {
@@ -183,12 +190,19 @@ impl Texture {
         let mipmap_count =
             std::num::NonZeroU32::new(self.mip_levels).ok_or(TextureError::BadInput)?;
 
-        let can_use_legacy_header = self.alpha_mode == AlphaMode::Unknown as u32
+        let format = self.format;
+        let can_use_legacy_header = (self.alpha_mode == AlphaMode::Unknown as u32
+            || (format == Format::BC3_UNORM
+                && self.alpha_mode == u32::from(AlphaMode::Premultiplied)))
             && self.resource_dimension != ResourceDimension::Texture1D
             && ((!self.is_cubemap && self.layers == 1) || (self.is_cubemap && self.layers == 6));
-        let format = self.format;
         let legacy_format = can_use_legacy_header
-            .then(|| legacy_pixel_format(format))
+            .then(|| {
+                legacy_pixel_format(
+                    format,
+                    self.alpha_mode == u32::from(AlphaMode::Premultiplied),
+                )
+            })
             .flatten();
 
         if let Some(pixel_format) = legacy_format {
@@ -316,18 +330,9 @@ fn format_from_header(header: &Header) -> Option<(Format, DdsFormat, bool)> {
             }
             Dx9PixelFormat::Mask(mask) => {
                 if mask.flags.contains(PixelFormatFlags::LUMINANCE) {
-                    if mask
-                        .flags
-                        .intersects(PixelFormatFlags::ALPHA | PixelFormatFlags::ALPHAPIXELS)
-                    {
-                        return None;
-                    }
-                    let (format, decode_format) = match mask.rgb_bit_count {
-                        RgbBitCount::Count8 => (F::R8_UNORM, D::R8_UNORM),
-                        RgbBitCount::Count16 => (F::R16_UNORM, D::R16_UNORM),
-                        _ => return None,
-                    };
-                    return Some((format, decode_format, false));
+                    let decode_format = DdsFormat::from_header(header).ok()?;
+                    let format = format_from_dds_format(decode_format)?;
+                    return Some((format, processable_format(format)?, false));
                 }
 
                 // Legacy RGB24 DDS data is stored as B, G, R bytes. DirectXTex
@@ -335,7 +340,11 @@ fn format_from_header(header: &Header) -> Option<(Format, DdsFormat, bool)> {
                 if mask.flags.contains(PixelFormatFlags::RGB)
                     && mask.rgb_bit_count == RgbBitCount::Count24
                 {
-                    return Some((F::R8G8B8A8_UNORM, D::B8G8R8_UNORM, true));
+                    return Some((
+                        F::R8G8B8A8_UNORM,
+                        DdsFormat::from_header(header).ok()?,
+                        true,
+                    ));
                 }
 
                 let decode_format = DdsFormat::from_header(header).ok()?;
@@ -400,7 +409,7 @@ fn alpha_mode_from_raw(value: u32) -> AlphaMode {
     }
 }
 
-fn legacy_pixel_format(format: Format) -> Option<Dx9PixelFormat> {
+fn legacy_pixel_format(format: Format, premultiplied: bool) -> Option<Dx9PixelFormat> {
     use Format as F;
     Some(match format {
         F::R8_UNORM => MaskPixelFormat {
@@ -432,6 +441,7 @@ fn legacy_pixel_format(format: Format) -> Option<Dx9PixelFormat> {
         .into(),
         F::BC1_UNORM => FourCC::DXT1.into(),
         F::BC2_UNORM => FourCC::DXT3.into(),
+        F::BC3_UNORM if premultiplied => FourCC::DXT4.into(),
         F::BC3_UNORM => FourCC::DXT5.into(),
         F::BC4_UNORM => FourCC::BC4U.into(),
         F::BC5_UNORM => FourCC::ATI2.into(),

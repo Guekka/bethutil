@@ -9,9 +9,7 @@ impl Texture {
     }
     pub fn alpha_all_opaque(&self) -> Result<bool> {
         let format = processable_format(self.format).ok_or(TextureError::BadInput)?;
-        if !format.has_alpha()
-            || AlphaMode::try_from(self.alpha_mode).ok() == Some(AlphaMode::Opaque)
-        {
+        if !format.has_alpha() {
             return Ok(true);
         }
         if format == Format::A8_UNORM {
@@ -28,9 +26,7 @@ impl Texture {
         if mip >= self.mip_levels {
             return Err(TextureError::BadInput);
         }
-        if !format.has_alpha()
-            || AlphaMode::try_from(self.alpha_mode).ok() == Some(AlphaMode::Opaque)
-        {
+        if !format.has_alpha() {
             return Ok(true);
         }
         if format == Format::A8_UNORM {
@@ -118,10 +114,6 @@ impl Texture {
         if current == target {
             return Ok(());
         }
-        if current.is_compressed() && (self.width < 4 || self.height < 4) {
-            return Err(TextureError::BadInput);
-        }
-
         if target.is_compressed() {
             self.data = crate::texture_compressor_backend::encode_texture(self, target)?;
             self.set_format(target);

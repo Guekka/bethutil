@@ -371,7 +371,7 @@ mod tests {
     }
 
     #[test]
-    fn unsupported_legacy_luminance_alpha_dds_is_rejected() {
+    fn legacy_luminance_alpha_dds_is_processable() {
         let header = legacy_mask_header(
             4,
             4,
@@ -381,10 +381,9 @@ mod tests {
         );
         let payload = (0..4 * 4 * 2).map(|value| value as u8).collect::<Vec<_>>();
         let original = dds_bytes(&header, &payload);
-        assert_eq!(
-            Texture::from_bytes(&original).unwrap_err(),
-            TextureError::BadInput
-        );
+        let texture = Texture::from_bytes(&original).unwrap();
+        assert_eq!(texture.format, Format::R8G8_UNORM);
+        assert_eq!(texture.data, payload);
     }
 
     #[test]

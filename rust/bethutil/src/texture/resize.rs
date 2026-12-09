@@ -6,7 +6,7 @@ use ::dds::header::ResourceDimension;
 
 impl Texture {
     pub fn resize(&mut self, width: u32, height: u32) -> Result<()> {
-        if width == 0 || height == 0 || self.depth != 1 {
+        if width == 0 || height == 0 || self.depth == 0 {
             return Err(TextureError::BadInput);
         }
         let mut resizer = TextureResizer::for_texture(self)?;
@@ -14,16 +14,32 @@ impl Texture {
             .checked_mul(height as usize)
             .and_then(|pixels| pixels.checked_mul(resizer.pixel_size()))
             .ok_or(TextureError::BadInput)?;
-        let output_size = target_layer_size
+        let target_volume_size = target_layer_size
+            .checked_mul(self.depth as usize)
+            .ok_or(TextureError::BadInput)?;
+        let output_size = target_volume_size
             .checked_mul(self.layers as usize)
             .ok_or(TextureError::BadInput)?;
         let mut data = Vec::new();
         data.try_reserve_exact(output_size)
             .map_err(|_| TextureError::MemoryAllocation)?;
         data.resize(output_size, 0);
-        for (layer, target) in data.chunks_exact_mut(target_layer_size).enumerate() {
+        let source_plane_size = self.mip_data(0, 0)?.len() / self.depth as usize;
+        for (layer, target_volume) in data.chunks_exact_mut(target_volume_size).enumerate() {
             let source = self.mip_data(layer as u32, 0)?;
-            resizer.resize_into(self.width, self.height, width, height, &source, target)?;
+            for (source_plane, target_plane) in source
+                .chunks_exact(source_plane_size)
+                .zip(target_volume.chunks_exact_mut(target_layer_size))
+            {
+                resizer.resize_into(
+                    self.width,
+                    self.height,
+                    width,
+                    height,
+                    source_plane,
+                    target_plane,
+                )?;
+            }
         }
         self.width = width;
         self.height = height;
