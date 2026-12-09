@@ -126,7 +126,6 @@ impl Settings {
                 Format::BC1_UNORM,
                 Format::R8G8B8A8_UNORM,
                 Format::B8G8R8A8_UNORM,
-                Format::B8G8R8X8_UNORM,
             ],
             output_format: BestFormatFor {
                 uncompressed: Format::B8G8R8A8_UNORM,
@@ -146,7 +145,6 @@ impl Settings {
                 Format::BC1_UNORM,
                 Format::R8G8B8A8_UNORM,
                 Format::B8G8R8A8_UNORM,
-                Format::B8G8R8X8_UNORM,
             ];
             settings.output_format.compressed = Format::BC7_UNORM;
             settings.output_format.compressed_opaque = Format::BC7_UNORM;
@@ -439,7 +437,6 @@ mod tests {
                 Format::BC1_UNORM,
                 Format::R8G8B8A8_UNORM,
                 Format::B8G8R8A8_UNORM,
-                Format::B8G8R8X8_UNORM,
             ]
         );
 

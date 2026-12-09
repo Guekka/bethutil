@@ -1,6 +1,6 @@
 use std::io::Cursor;
 
-use ::dds::{decode, ColorFormat, DecodeOptions, Format as DdsFormat, ImageViewMut, Size};
+use ::dds::{decode, ColorFormat, DecodeOptions, Format as DdsFormat, ImageViewMut};
 
 use super::dds::{format_data_size, texture_data_size};
 use super::{mip_count, mip_dimension, Result, Texture, TextureError};
@@ -44,31 +44,6 @@ impl Texture {
             ColorFormat::RGBA_F32,
         )?;
         Ok(data)
-    }
-
-    pub(crate) fn mip_rgbaf32(&self, layer: u32, mip: u32) -> Result<Vec<f32>> {
-        if layer >= self.layers || mip >= self.mip_levels {
-            return Err(TextureError::BadInput);
-        }
-        let size = Size::new(
-            mip_dimension(self.width, mip),
-            mip_dimension(self.height, mip),
-        );
-        let decoded = decode_subresources(
-            self.mip_data(layer, mip)?,
-            processable_format(self.format).ok_or(TextureError::BadInput)?,
-            size.width,
-            size.height,
-            mip_dimension(self.depth, mip),
-            1,
-            1,
-            1,
-            ColorFormat::RGBA_F32,
-        )?;
-        Ok(decoded
-            .chunks_exact(4)
-            .map(|bytes| f32::from_le_bytes(bytes.try_into().unwrap()))
-            .collect())
     }
 
     pub fn mip_data(&self, layer: u32, mip: u32) -> Result<&[u8]> {

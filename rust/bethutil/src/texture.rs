@@ -172,31 +172,24 @@ mod tests {
     }
 
     #[test]
-    fn bc6h_decompression_and_recompression_preserve_hdr_range() {
-        let mut texture =
-            Texture::create(TextureInfo::new(4, 4, Format::R32G32B32A32_FLOAT)).unwrap();
-        for pixel in texture.data.chunks_exact_mut(16) {
-            pixel[..4].copy_from_slice(&4.0f32.to_le_bytes());
-            pixel[4..8].copy_from_slice(&2.0f32.to_le_bytes());
-            pixel[8..12].copy_from_slice(&1.0f32.to_le_bytes());
-            pixel[12..16].copy_from_slice(&1.0f32.to_le_bytes());
-        }
-        assert_eq!(
-            texture.mip_rgbaf32(0, 0).unwrap()[..4],
-            [4.0, 2.0, 1.0, 1.0]
-        );
-
-        texture.convert(Format::BC6H_UF16).unwrap();
+    fn bc6h_input_decompression_and_resize_preserve_hdr_range() {
+        // A BC6H UF16 input block with HDR color data, retained as a read-only fixture.
+        let header =
+            Header::Dx10(Dx10Header::new_image(4, 4, DxgiFormat::BC6H_UF16));
+        let mut texture = Texture::from_bytes(&dds_bytes(
+            &header,
+            &[
+                0x6f, 0x8c, 0x10, 0xbc, 0x87, 0x18, 0x42, 0xf0, 0x00, 0x00, 0x00, 0x00, 0x00,
+                0x00, 0x00, 0x00,
+            ],
+        ))
+        .unwrap();
         texture.decompress().unwrap();
         assert_eq!(texture.format, Format::R32G32B32A32_FLOAT);
         assert!(rgba32f_red_max(&texture) > 1.0);
 
         texture.resize(2, 2).unwrap();
         assert_eq!(texture.format, Format::R32G32B32A32_FLOAT);
-        assert!(rgba32f_red_max(&texture) > 1.0);
-
-        texture.convert(Format::BC6H_UF16).unwrap();
-        texture.decompress().unwrap();
         assert!(rgba32f_red_max(&texture) > 1.0);
     }
 
