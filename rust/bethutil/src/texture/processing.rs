@@ -5,6 +5,7 @@ use super::{Result, Texture, TextureError};
 
 impl Texture {
     pub(super) fn set_format(&mut self, format: Format) {
+        self.srgb_dxgi_format = None;
         self.format = format;
     }
     pub fn alpha_all_opaque(&self) -> Result<bool> {
@@ -95,16 +96,20 @@ impl Texture {
         if format == Format::A8_UNORM {
             self.data.fill(0);
             self.set_format(Format::A8_UNORM);
-            self.alpha_mode = AlphaMode::Straight as u32;
-            return Ok(());
+        } else {
+            let mut surface = self.rgba8_surface()?;
+            for pixel in surface.chunks_exact_mut(4) {
+                pixel[3] = 0;
+            }
+            self.data = surface;
+            self.set_format(Format::R8G8B8A8_UNORM);
         }
-        let mut surface = self.rgba8_surface()?;
-        for pixel in surface.chunks_exact_mut(4) {
-            pixel[3] = 0;
+        if matches!(
+            AlphaMode::try_from(self.alpha_mode),
+            Ok(AlphaMode::Opaque | AlphaMode::Premultiplied | AlphaMode::Custom)
+        ) {
+            self.alpha_mode = u32::from(AlphaMode::Straight);
         }
-        self.data = surface;
-        self.set_format(Format::R8G8B8A8_UNORM);
-        self.alpha_mode = AlphaMode::Straight as u32;
         Ok(())
     }
 

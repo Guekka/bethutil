@@ -23,22 +23,22 @@ impl NormalizedPath {
         let start = if prefix.is_empty() {
             0
         } else {
-            path.match_indices(prefix)
-                .find_map(|(index, _)| {
+            std::iter::once(0)
+                .chain(path.match_indices('/').map(|(index, _)| index + 1))
+                .find_map(|index| {
+                    let remainder = path.get(index..)?.strip_prefix(prefix)?;
                     let end = index + prefix.len();
-                    let component_start = index == 0 || path.as_bytes()[index - 1] == b'/';
-                    let component_end =
-                        end == path.len() || path.as_bytes().get(end) == Some(&b'/');
-                    (component_start && component_end).then_some(if end < path.len() {
-                        end + 1
-                    } else {
-                        end
-                    })
+                    (remainder.is_empty() || remainder.starts_with('/'))
+                        .then_some(if remainder.is_empty() { end } else { end + 1 })
                 })
                 .unwrap_or(0)
         };
 
-        Self(path[start..].to_owned())
+        Self(if start == 0 {
+            path
+        } else {
+            path[start..].to_owned()
+        })
     }
 
     /// Returns the normalized path text using `/` separators.
@@ -73,6 +73,14 @@ mod tests {
         assert_eq!(
             NormalizedPath::new("mods/nottextures/land/rock.dds", TEXTURES_PREFIX).as_str(),
             "mods/nottextures/land/rock.dds"
+        );
+    }
+
+    #[test]
+    fn overlapping_prefix_occurrences_still_find_component_start() {
+        assert_eq!(
+            NormalizedPath::new("notfoo/foo/foo/bar.dds", "foo/foo").as_str(),
+            "bar.dds"
         );
     }
 }

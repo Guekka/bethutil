@@ -41,6 +41,7 @@ impl Texture {
                 )?;
             }
         }
+        self.srgb_dxgi_format = None;
         self.width = width;
         self.height = height;
         self.mip_levels = 1;
@@ -118,6 +119,7 @@ impl Texture {
         if data.len() != output_len {
             return Err(TextureError::BadInput);
         }
+        self.srgb_dxgi_format = None;
         self.mip_levels = mip_levels;
         self.data = data;
         Ok(())

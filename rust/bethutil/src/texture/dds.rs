@@ -46,6 +46,7 @@ impl Texture {
             is_cubemap: false,
             data: image.into_raw(),
             resource_dimension: ResourceDimension::Texture2D,
+            srgb_dxgi_format: None,
         })
     }
 
@@ -88,6 +89,10 @@ impl Texture {
         );
         let (mut format, decode_format, legacy_bgr24) =
             format_from_header(&header).ok_or(TextureError::BadInput)?;
+        let srgb_dxgi_format = header
+            .dx10()
+            .map(|dx10| dx10.dxgi_format)
+            .filter(|format| format.is_srgb());
         let expected_data_size =
             texture_data_size(decode_format, width, height, depth, layers, mip_levels)
                 .ok_or(TextureError::BadInput)?;
@@ -100,7 +105,7 @@ impl Texture {
             // Normalize it here so it can use the regular RGBA processing path.
             let decoded = decode_subresources(
                 &data,
-                DdsFormat::B8G8R8_UNORM,
+                decode_format,
                 width,
                 height,
                 depth,
@@ -126,6 +131,7 @@ impl Texture {
             is_cubemap,
             data,
             resource_dimension,
+            srgb_dxgi_format,
         })
     }
 
@@ -163,6 +169,7 @@ impl Texture {
             is_cubemap: info.is_cubemap != 0,
             data,
             resource_dimension: texture_resource_dimension(info.depth),
+            srgb_dxgi_format: None,
         })
     }
 
@@ -191,9 +198,13 @@ impl Texture {
             std::num::NonZeroU32::new(self.mip_levels).ok_or(TextureError::BadInput)?;
 
         let format = self.format;
-        let can_use_legacy_header = (self.alpha_mode == AlphaMode::Unknown as u32
-            || (format == Format::BC3_UNORM
-                && self.alpha_mode == u32::from(AlphaMode::Premultiplied)))
+        let srgb_dxgi_format = self
+            .srgb_dxgi_format
+            .filter(|dxgi_format| from_dxgi(*dxgi_format) == Some(format));
+        let can_use_legacy_header = srgb_dxgi_format.is_none()
+            && (self.alpha_mode == u32::from(AlphaMode::Unknown)
+                || (format == Format::BC3_UNORM
+                    && self.alpha_mode == u32::from(AlphaMode::Premultiplied)))
             && self.resource_dimension != ResourceDimension::Texture1D
             && ((!self.is_cubemap && self.layers == 1) || (self.is_cubemap && self.layers == 6));
         let legacy_format = can_use_legacy_header
@@ -219,7 +230,9 @@ impl Texture {
             return Ok(Header::Dx9(header));
         }
 
-        let format = to_dxgi(format).ok_or(TextureError::BadInput)?;
+        let format = srgb_dxgi_format
+            .or_else(|| to_dxgi(format))
+            .ok_or(TextureError::BadInput)?;
         let header = Dx10Header {
             width: self.width,
             height: self.height,
@@ -314,7 +327,6 @@ fn legacy_fourcc_format(four_cc: FourCC) -> Option<(Format, DdsFormat)> {
 }
 
 fn format_from_header(header: &Header) -> Option<(Format, DdsFormat, bool)> {
-    use DdsFormat as D;
     use Format as F;
 
     match header {
@@ -335,8 +347,8 @@ fn format_from_header(header: &Header) -> Option<(Format, DdsFormat, bool)> {
                     return Some((format, processable_format(format)?, false));
                 }
 
-                // Legacy RGB24 DDS data is stored as B, G, R bytes. DirectXTex
-                // expands it to RGBA8 when loading, so keep that normalization.
+                // Legacy RGB24 DDS data uses channel order from its masks.
+                // DirectXTex expands it to RGBA8 when loading, so keep that normalization.
                 if mask.flags.contains(PixelFormatFlags::RGB)
                     && mask.rgb_bit_count == RgbBitCount::Count24
                 {

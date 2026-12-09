@@ -1,5 +1,5 @@
 use crate::format::Format;
-use ::dds::header::ResourceDimension;
+use ::dds::header::{DxgiFormat, ResourceDimension};
 
 mod dds;
 mod processing;
@@ -72,6 +72,7 @@ pub struct Texture {
     pub is_cubemap: bool,
     pub data: Vec<u8>,
     resource_dimension: ResourceDimension,
+    srgb_dxgi_format: Option<DxgiFormat>,
 }
 
 pub fn mip_dimension(value: u32, level: u32) -> u32 {
@@ -174,13 +175,12 @@ mod tests {
     #[test]
     fn bc6h_input_decompression_and_resize_preserve_hdr_range() {
         // A BC6H UF16 input block with HDR color data, retained as a read-only fixture.
-        let header =
-            Header::Dx10(Dx10Header::new_image(4, 4, DxgiFormat::BC6H_UF16));
+        let header = Header::Dx10(Dx10Header::new_image(4, 4, DxgiFormat::BC6H_UF16));
         let mut texture = Texture::from_bytes(&dds_bytes(
             &header,
             &[
-                0x6f, 0x8c, 0x10, 0xbc, 0x87, 0x18, 0x42, 0xf0, 0x00, 0x00, 0x00, 0x00, 0x00,
-                0x00, 0x00, 0x00,
+                0x6f, 0x8c, 0x10, 0xbc, 0x87, 0x18, 0x42, 0xf0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                0x00, 0x00,
             ],
         ))
         .unwrap();
@@ -358,16 +358,22 @@ mod tests {
 
     #[test]
     fn legacy_rgb24_is_normalized_to_rgba8() {
-        let header = legacy_mask_header(
-            1,
-            1,
-            PixelFormatFlags::RGB,
-            RgbBitCount::Count24,
-            [0xff00_00, 0x00ff_00, 0x0000_ff, 0],
-        );
-        let texture = Texture::from_bytes(&dds_bytes(&header, &[0x10, 0x20, 0x30])).unwrap();
-        assert_eq!(texture.format, Format::R8G8B8A8_UNORM);
-        assert_eq!(texture.data, [0x30, 0x20, 0x10, 0xff]);
+        for (masks, expected) in [
+            (
+                [0xff00_00, 0x00ff_00, 0x0000_ff, 0],
+                [0x30, 0x20, 0x10, 0xff],
+            ),
+            (
+                [0x0000_ff, 0x00ff_00, 0xff00_00, 0],
+                [0x10, 0x20, 0x30, 0xff],
+            ),
+        ] {
+            let header =
+                legacy_mask_header(1, 1, PixelFormatFlags::RGB, RgbBitCount::Count24, masks);
+            let texture = Texture::from_bytes(&dds_bytes(&header, &[0x10, 0x20, 0x30])).unwrap();
+            assert_eq!(texture.format, Format::R8G8B8A8_UNORM);
+            assert_eq!(texture.data, expected);
+        }
     }
 
     #[test]
@@ -422,6 +428,26 @@ mod tests {
     }
 
     #[test]
+    fn no_op_srgb_dds_roundtrip_preserves_format_and_blocks() {
+        let payload = [0x5a; 8];
+        let header = Header::Dx10(Dx10Header::new_image(4, 4, DxgiFormat::BC1_UNORM_SRGB));
+        let texture = Texture::from_bytes(&dds_bytes(&header, &payload)).unwrap();
+
+        assert_eq!(texture.format, Format::BC1_UNORM);
+        assert_eq!(texture.data, payload);
+
+        let saved = texture.to_bytes().unwrap();
+        let saved_header =
+            Header::read(&mut Cursor::new(saved.as_slice()), &ParseOptions::default()).unwrap();
+        assert_eq!(
+            saved_header.dx10().unwrap().dxgi_format,
+            DxgiFormat::BC1_UNORM_SRGB
+        );
+        let data_offset = Header::MAGIC.len() + saved_header.byte_len();
+        assert_eq!(&saved[data_offset..], &payload);
+    }
+
+    #[test]
     fn dx10_metadata_preserves_alpha_mode_and_cube_arrays() {
         let alpha_texture = Texture::create(TextureInfo {
             alpha_mode: AlphaMode::Opaque as u32,
@@ -446,26 +472,68 @@ mod tests {
     }
 
     #[test]
-    fn transparent_alpha_updates_dds_alpha_mode() {
+    fn transparent_alpha_preserves_unknown_and_updates_known_modes() {
+        for (format, alpha_mode, expected_mode) in [
+            (
+                Format::R8G8B8A8_UNORM,
+                AlphaMode::Unknown,
+                AlphaMode::Unknown,
+            ),
+            (
+                Format::R8G8B8A8_UNORM,
+                AlphaMode::Opaque,
+                AlphaMode::Straight,
+            ),
+            (Format::A8_UNORM, AlphaMode::Unknown, AlphaMode::Unknown),
+            (
+                Format::A8_UNORM,
+                AlphaMode::Premultiplied,
+                AlphaMode::Straight,
+            ),
+        ] {
+            let mut texture = Texture::create(TextureInfo {
+                alpha_mode: u32::from(alpha_mode),
+                ..TextureInfo::new(4, 4, format)
+            })
+            .unwrap();
+            texture.data.fill(255);
+
+            texture.make_transparent_alpha().unwrap();
+
+            assert_eq!(texture.alpha_mode, u32::from(expected_mode));
+            let saved = texture.to_bytes().unwrap();
+            let loaded = Texture::from_bytes(&saved).unwrap();
+            assert_eq!(loaded.alpha_mode, u32::from(expected_mode));
+            assert!(!loaded.alpha_all_opaque().unwrap());
+            assert!(loaded
+                .mip_rgba8(0, 0)
+                .unwrap()
+                .chunks_exact(4)
+                .all(|pixel| pixel[3] == 0));
+
+            if format == Format::R8G8B8A8_UNORM && alpha_mode == AlphaMode::Unknown {
+                let saved_header =
+                    Header::read(&mut Cursor::new(saved.as_slice()), &ParseOptions::default())
+                        .unwrap();
+                assert!(saved_header.dx9().is_some());
+            }
+        }
+    }
+
+    #[test]
+    fn transparent_alpha_decode_failure_keeps_alpha_mode() {
         let mut texture = Texture::create(TextureInfo {
-            alpha_mode: AlphaMode::Opaque as u32,
+            alpha_mode: u32::from(AlphaMode::Opaque),
             ..TextureInfo::new(4, 4, Format::R8G8B8A8_UNORM)
         })
         .unwrap();
-        texture.data.fill(255);
+        texture.data.truncate(1);
 
-        texture.make_transparent_alpha().unwrap();
-
-        assert_eq!(texture.alpha_mode, AlphaMode::Straight as u32);
-        let saved = texture.to_bytes().unwrap();
-        let loaded = Texture::from_bytes(&saved).unwrap();
-        assert_eq!(loaded.alpha_mode, AlphaMode::Straight as u32);
-        assert!(!loaded.alpha_all_opaque().unwrap());
-        assert!(loaded
-            .mip_rgba8(0, 0)
-            .unwrap()
-            .chunks_exact(4)
-            .all(|pixel| pixel[3] == 0));
+        assert_eq!(
+            texture.make_transparent_alpha(),
+            Err(TextureError::BadInput)
+        );
+        assert_eq!(texture.alpha_mode, u32::from(AlphaMode::Opaque));
     }
 
     #[test]

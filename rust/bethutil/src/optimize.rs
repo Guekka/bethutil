@@ -188,7 +188,7 @@ pub fn compute_texture_steps(
         }
     }
 
-    let optimal_mips = mip_count(info.width.max(info.height)) == info.mip_levels;
+    let optimal_mips = mip_count(info.width.max(info.height).max(info.depth)) == info.mip_levels;
     result.mipmaps =
         (settings.mipmaps && !optimal_mips) || (info.mip_levels > 1 && result.resize.is_some());
     let rebuild_mips = result.resize.is_some() || result.mipmaps;
@@ -658,6 +658,41 @@ mod tests {
         assert!(!steps.mipmaps);
         optimize_texture(&mut one_pixel, steps).unwrap();
         assert_eq!(one_pixel.mip_levels, 1);
+    }
+
+    #[test]
+    fn complete_volume_mip_chain_is_kept_and_incomplete_chain_still_errors() {
+        let mut settings = bare_settings();
+        settings.mipmaps = true;
+
+        let mut complete = Texture::create(TextureInfo {
+            depth: 8,
+            mip_levels: 4,
+            ..TextureInfo::new(4, 4, Format::R8G8B8A8_UNORM)
+        })
+        .unwrap();
+        let original_data = complete.data.clone();
+        let steps = compute_texture_steps(&complete, Path::new("volume.dds"), &settings).unwrap();
+        assert!(!steps.mipmaps);
+        assert_eq!(steps.best_format, complete.format);
+
+        optimize_texture(&mut complete, steps).unwrap();
+
+        assert_eq!(complete.mip_levels, 4);
+        assert_eq!(complete.data, original_data);
+
+        let mut incomplete = Texture::create(TextureInfo {
+            depth: 8,
+            mip_levels: 3,
+            ..TextureInfo::new(4, 4, Format::R8G8B8A8_UNORM)
+        })
+        .unwrap();
+        let steps = compute_texture_steps(&incomplete, Path::new("volume.dds"), &settings).unwrap();
+        assert!(steps.mipmaps);
+        assert_eq!(
+            optimize_texture(&mut incomplete, steps),
+            Err(TextureError::BadInput)
+        );
     }
 
     #[test]
