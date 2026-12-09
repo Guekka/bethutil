@@ -58,10 +58,7 @@ impl Texture {
             .len()
             .checked_add(header.byte_len())
             .ok_or(TextureError::BadInput)?;
-        let data = bytes
-            .get(data_offset..)
-            .ok_or(TextureError::BadInput)?
-            .to_vec();
+        let data = bytes.get(data_offset..).ok_or(TextureError::BadInput)?;
 
         let width = header.width();
         let height = header.height();
@@ -69,14 +66,7 @@ impl Texture {
         let is_cubemap = header.is_cube_map();
         let layers = array_layers(&header, is_cubemap);
         let mip_levels = header.mipmap_count().get();
-        let alpha_mode = match &header {
-            Header::Dx9(dx9)
-                if matches!(&dx9.pixel_format, Dx9PixelFormat::FourCC(FourCC::DXT4)) =>
-            {
-                u32::from(AlphaMode::Premultiplied)
-            }
-            _ => u32::from(header.alpha_mode()),
-        };
+        let alpha_mode = u32::from(header.alpha_mode());
         let resource_dimension = header.dx10().map_or_else(
             || {
                 if header.is_volume() || depth > 1 {
@@ -104,7 +94,7 @@ impl Texture {
             // DirectXTex expands legacy 24-bit RGB DDS data when it loads it.
             // Normalize it here so it can use the regular RGBA processing path.
             let decoded = decode_subresources(
-                &data,
+                data,
                 decode_format,
                 width,
                 height,
@@ -118,7 +108,7 @@ impl Texture {
             format = Format::R8G8B8A8_UNORM;
             decoded
         } else {
-            data
+            data.to_vec()
         };
         Ok(Self {
             width,
@@ -397,28 +387,20 @@ pub(super) fn texture_data_size(
         return None;
     }
 
-    let mut total = 0usize;
-    for _ in 0..layers {
-        for mip in 0..mip_levels {
-            total = total.checked_add(format_data_size(
-                format,
-                mip_dimension(width, mip),
-                mip_dimension(height, mip),
-                mip_dimension(depth, mip),
-            )?)?;
-        }
+    let mut layer_size = 0usize;
+    for mip in 0..mip_levels {
+        layer_size = layer_size.checked_add(format_data_size(
+            format,
+            mip_dimension(width, mip),
+            mip_dimension(height, mip),
+            mip_dimension(depth, mip),
+        )?)?;
     }
-    Some(total)
+    layer_size.checked_mul(layers as usize)
 }
 
 fn alpha_mode_from_raw(value: u32) -> AlphaMode {
-    match value {
-        1 => AlphaMode::Straight,
-        2 => AlphaMode::Premultiplied,
-        3 => AlphaMode::Opaque,
-        4 => AlphaMode::Custom,
-        _ => AlphaMode::Unknown,
-    }
+    AlphaMode::try_from(value).unwrap_or(AlphaMode::Unknown)
 }
 
 fn legacy_pixel_format(format: Format, premultiplied: bool) -> Option<Dx9PixelFormat> {

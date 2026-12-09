@@ -126,22 +126,16 @@ pub(super) fn decode_subresources(
         return Err(TextureError::BadInput);
     }
 
-    let mut output_size = 0usize;
-    for _ in 0..layers {
-        for mip in 0..output_mips {
+    let output_size = (0..output_mips)
+        .try_fold(0usize, |total, mip| {
             let size = Size::new(mip_dimension(width, mip), mip_dimension(height, mip));
-            let plane_size = output_format
-                .buffer_size(size)
-                .ok_or(TextureError::BadInput)?;
-            output_size = output_size
-                .checked_add(
-                    plane_size
-                        .checked_mul(mip_dimension(depth, mip) as usize)
-                        .ok_or(TextureError::BadInput)?,
-                )
-                .ok_or(TextureError::BadInput)?;
-        }
-    }
+            output_format
+                .buffer_size(size)?
+                .checked_mul(mip_dimension(depth, mip) as usize)
+                .and_then(|mip_size| total.checked_add(mip_size))
+        })
+        .and_then(|size| size.checked_mul(layers as usize))
+        .ok_or(TextureError::BadInput)?;
 
     let mut output = Vec::new();
     output

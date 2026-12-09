@@ -4,9 +4,7 @@ use crate::{
     format::Format,
     texture::{mip_dimension, Result, Texture, TextureError},
 };
-use texture_compressor::{
-    AlphaPolicy, Effort, Format as BlockFormat, ImageView, Settings,
-};
+use texture_compressor::{AlphaPolicy, Effort, Format as BlockFormat, ImageView, Settings};
 
 pub(crate) fn encode_texture(source: &Texture, target: Format) -> Result<Vec<u8>> {
     let data = match target {
@@ -48,19 +46,32 @@ fn encode_rgba8_texture(
             let depth = mip_dimension(source.depth, mip);
             let rgba = rgba8_mip(source, layer, mip)?;
             let plane_len = plane_len(width, height, 4)?;
+            let encoded_len = texture_compressor::encoded_len(format, width, height)
+                .map_err(|_| TextureError::BadInput)?;
 
             for z in 0..depth as usize {
                 let start = z.checked_mul(plane_len).ok_or(TextureError::BadInput)?;
                 let end = start.checked_add(plane_len).ok_or(TextureError::BadInput)?;
                 let pixels = rgba.get(start..end).ok_or(TextureError::BadInput)?;
-                output.extend_from_slice(&encode_rgba8_plane(
+                let output_start = output.len();
+                output
+                    .try_reserve(encoded_len)
+                    .map_err(|_| TextureError::BadInput)?;
+                output.resize(
+                    output_start
+                        .checked_add(encoded_len)
+                        .ok_or(TextureError::BadInput)?,
+                    0,
+                );
+                encode_rgba8_plane(
                     pixels,
                     width,
                     height,
                     format,
                     effort,
                     bc1_punch_through,
-                )?);
+                    &mut output[output_start..],
+                )?;
             }
         }
     }
@@ -74,7 +85,8 @@ fn encode_rgba8_plane(
     format: BlockFormat,
     effort: Effort,
     bc1_punch_through: bool,
-) -> Result<Vec<u8>> {
+    output: &mut [u8],
+) -> Result<()> {
     let stride = (width as usize)
         .checked_mul(4)
         .ok_or(TextureError::BadInput)?;
@@ -84,7 +96,8 @@ fn encode_rgba8_plane(
     if bc1_punch_through && rgba.chunks_exact(4).any(|pixel| pixel[3] < 255) {
         settings = settings.with_alpha(AlphaPolicy::PunchThrough { threshold: 128 });
     }
-    texture_compressor::encode_parallel(image, &settings).map_err(|_| TextureError::BadInput)
+    texture_compressor::encode_into_parallel(image, &settings, output)
+        .map_err(|_| TextureError::BadInput)
 }
 
 fn plane_len(width: u32, height: u32, channels: usize) -> Result<usize> {
@@ -145,5 +158,4 @@ mod tests {
 
         assert!(alpha_error < (16 * 16 * 255 * 255) / 8);
     }
-
 }

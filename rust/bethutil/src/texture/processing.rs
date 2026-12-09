@@ -126,33 +126,36 @@ impl Texture {
         }
 
         let rgba = self.rgba8_surface()?;
-        self.data = encode_uncompressed(target, &rgba)?;
+        self.data = encode_uncompressed(target, rgba)?;
         self.set_format(target);
         Ok(())
     }
 }
 
-fn encode_uncompressed(target: Format, rgba: &[u8]) -> Result<Vec<u8>> {
-    let pixels = rgba.chunks_exact(4);
-    let mut output = Vec::with_capacity(rgba.len());
+fn encode_uncompressed(target: Format, rgba: Vec<u8>) -> Result<Vec<u8>> {
     match target {
         Format::R8_UNORM => {
+            let mut output = Vec::with_capacity(rgba.len() / 4);
+            let pixels = rgba.chunks_exact(4);
             output.extend(pixels.map(|pixel| pixel[0]));
+            Ok(output)
         }
         Format::R8G8_UNORM => {
+            let mut output = Vec::with_capacity(rgba.len() / 2);
+            let pixels = rgba.chunks_exact(4);
             for pixel in pixels {
                 output.extend_from_slice(&pixel[..2]);
             }
+            Ok(output)
         }
-        Format::R8G8B8A8_UNORM => {
-            output.extend_from_slice(rgba);
-        }
+        Format::R8G8B8A8_UNORM => Ok(rgba),
         Format::B8G8R8A8_UNORM => {
-            for pixel in pixels {
-                output.extend_from_slice(&[pixel[2], pixel[1], pixel[0], pixel[3]]);
+            let mut rgba = rgba;
+            for pixel in rgba.chunks_exact_mut(4) {
+                pixel.swap(0, 2);
             }
+            Ok(rgba)
         }
         _ => return Err(TextureError::BadInput),
     }
-    Ok(output)
 }

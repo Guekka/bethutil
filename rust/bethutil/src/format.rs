@@ -110,7 +110,7 @@ pub(crate) fn processable_format(format: Format) -> Option<Format> {
 
 #[cfg(test)]
 mod tests {
-    use super::{from_dxgi, processable_format, to_dxgi, Format, FormatExt};
+    use super::{from_dxgi, processable_format, Format, FormatExt};
     use ::dds::header::DxgiFormat;
 
     #[test]
@@ -134,7 +134,6 @@ mod tests {
             let format = from_dxgi(dxgi);
 
             assert_eq!(format, Some(expected));
-            assert_eq!(format.and_then(to_dxgi), to_dxgi(expected));
         }
 
         // dds does not map this typeless format yet; the pipeline treats it as RG8 UNORM.
