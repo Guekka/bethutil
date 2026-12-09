@@ -3,6 +3,7 @@ use ::dds::header::ResourceDimension;
 
 mod dds;
 mod processing;
+mod resampling;
 mod resize;
 mod surface;
 
