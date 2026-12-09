@@ -6,7 +6,7 @@ use rayon::prelude::*;
 
 use super::dds::texture_data_size;
 use super::{mip_count, Result, Texture, TextureError};
-use crate::format::Format;
+use crate::format::{processable_format, Format, FormatExt};
 use ::dds::header::ResourceDimension;
 
 impl Texture {
@@ -20,7 +20,7 @@ impl Texture {
         if self.pixel_type().is_none() {
             let rgba = self.rgba8_surface()?;
             self.data = rgba;
-            self.set_format(Format::Rgba8Unorm);
+            self.set_format(Format::R8G8B8A8_UNORM);
         }
 
         let pixel_type = self.pixel_type().ok_or(TextureError::BadInput)?;
@@ -54,7 +54,6 @@ impl Texture {
         self.height = height;
         self.mip_levels = 1;
         self.data = data;
-        self.opaque_dds_header = None;
         if height != 1 && self.resource_dimension == ResourceDimension::Texture1D {
             self.resource_dimension = ResourceDimension::Texture2D;
         }
@@ -71,12 +70,12 @@ impl Texture {
         if self.pixel_type().is_none() {
             let rgba = self.rgba8_surface()?;
             self.data = rgba;
-            self.set_format(Format::Rgba8Unorm);
+            self.set_format(Format::R8G8B8A8_UNORM);
         }
 
         let pixel_type = self.pixel_type().ok_or(TextureError::BadInput)?;
         let mip_levels = mip_count(self.width.max(self.height));
-        let dds_format = self.format.dds_format().ok_or(TextureError::BadInput)?;
+        let dds_format = processable_format(self.format).ok_or(TextureError::BadInput)?;
         let mut mip_sizes = Vec::with_capacity(mip_levels as usize);
         let mut layer_size = 0usize;
         let mut width = self.width;
@@ -150,19 +149,20 @@ impl Texture {
         }
         self.mip_levels = mip_levels;
         self.data = data;
-        self.opaque_dds_header = None;
         Ok(())
     }
 
     fn pixel_type(&self) -> Option<PixelType> {
         match self.format {
-            Format::R8Unorm | Format::R8Snorm => Some(PixelType::U8),
-            Format::Rg8Unorm | Format::Rg8Snorm => Some(PixelType::U8x2),
-            Format::Rgba8Unorm | Format::Rgba8Snorm | Format::Bgra8Unorm => Some(PixelType::U8x4),
-            Format::R32Float => Some(PixelType::F32),
-            Format::R32G32Float => Some(PixelType::F32x2),
-            Format::R32G32B32Float => Some(PixelType::F32x3),
-            Format::R32G32B32A32Float => Some(PixelType::F32x4),
+            Format::R8_UNORM | Format::R8_SNORM => Some(PixelType::U8),
+            Format::R8G8_UNORM | Format::R8G8_SNORM => Some(PixelType::U8x2),
+            Format::R8G8B8A8_UNORM | Format::R8G8B8A8_SNORM | Format::B8G8R8A8_UNORM => {
+                Some(PixelType::U8x4)
+            }
+            Format::R32_FLOAT => Some(PixelType::F32),
+            Format::R32G32_FLOAT => Some(PixelType::F32x2),
+            Format::R32G32B32_FLOAT => Some(PixelType::F32x3),
+            Format::R32G32B32A32_FLOAT => Some(PixelType::F32x4),
             _ => None,
         }
     }
@@ -224,9 +224,9 @@ fn resize_image_into(
 
 fn snorm_channels(format: Format) -> Option<usize> {
     match format {
-        Format::R8Snorm => Some(1),
-        Format::Rg8Snorm => Some(2),
-        Format::Rgba8Snorm => Some(4),
+        Format::R8_SNORM => Some(1),
+        Format::R8G8_SNORM => Some(2),
+        Format::R8G8B8A8_SNORM => Some(4),
         _ => None,
     }
 }
@@ -290,9 +290,9 @@ fn resize_snorm_into(
 
 fn exact_2x_box_channels(format: Format) -> Option<usize> {
     match format {
-        Format::R8Unorm => Some(1),
-        Format::Rg8Unorm => Some(2),
-        Format::Rgba8Unorm | Format::Bgra8Unorm => Some(4),
+        Format::R8_UNORM => Some(1),
+        Format::R8G8_UNORM => Some(2),
+        Format::R8G8B8A8_UNORM | Format::B8G8R8A8_UNORM => Some(4),
         _ => None,
     }
 }

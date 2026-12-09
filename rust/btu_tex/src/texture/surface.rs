@@ -4,6 +4,7 @@ use ::dds::{decode, ColorFormat, DecodeOptions, Format as DdsFormat, ImageViewMu
 
 use super::dds::{format_data_size, texture_data_size};
 use super::{mip_count, mip_dimension, Result, Texture, TextureError};
+use crate::format::processable_format;
 
 impl Texture {
     pub(super) fn rgba8_surface(&self) -> Result<Vec<u8>> {
@@ -16,7 +17,7 @@ impl Texture {
         }
         decode_subresources(
             &self.data,
-            self.format.dds_format().ok_or(TextureError::BadInput)?,
+            processable_format(self.format).ok_or(TextureError::BadInput)?,
             self.width,
             self.height,
             self.depth,
@@ -33,7 +34,7 @@ impl Texture {
         }
         let data = decode_subresources(
             &self.data,
-            self.format.dds_format().ok_or(TextureError::BadInput)?,
+            processable_format(self.format).ok_or(TextureError::BadInput)?,
             self.width,
             self.height,
             self.depth,
@@ -55,7 +56,7 @@ impl Texture {
         );
         let decoded = decode_subresources(
             self.mip_data(layer, mip)?,
-            self.format.dds_format().ok_or(TextureError::BadInput)?,
+            processable_format(self.format).ok_or(TextureError::BadInput)?,
             size.width,
             size.height,
             mip_dimension(self.depth, mip),
@@ -74,7 +75,7 @@ impl Texture {
         if layer >= self.layers || mip >= self.mip_levels {
             return Err(TextureError::BadInput);
         }
-        let dds_format = self.format.dds_format().ok_or(TextureError::BadInput)?;
+        let dds_format = processable_format(self.format).ok_or(TextureError::BadInput)?;
         let mut layer_size = 0usize;
         let mut mip_offset = 0usize;
         let mut size = 0usize;
@@ -116,7 +117,7 @@ impl Texture {
         let height = mip_dimension(self.height, mip);
         decode_subresources(
             self.mip_data(layer, mip)?,
-            self.format.dds_format().ok_or(TextureError::BadInput)?,
+            processable_format(self.format).ok_or(TextureError::BadInput)?,
             width,
             height,
             mip_dimension(self.depth, mip),

@@ -1,12 +1,11 @@
 use std::io::{Cursor, Write};
 use std::path::Path;
 
-use crate::format::Format;
+use crate::format::{from_dxgi, processable_format, to_dxgi, Format};
 use ::dds::{
     header::{
-        AlphaMode, Caps, Caps2, DdsFlags, Dx10Header, Dx9Header, Dx9PixelFormat, DxgiFormat,
-        FourCC, Header, MaskPixelFormat, MiscFlags, ParseOptions, PixelFormatFlags, RawHeader,
-        ResourceDimension, RgbBitCount,
+        AlphaMode, DdsFlags, Dx10Header, Dx9Header, Dx9PixelFormat, DxgiFormat, FourCC, Header,
+        MaskPixelFormat, MiscFlags, ParseOptions, PixelFormatFlags, ResourceDimension, RgbBitCount,
     },
     ColorFormat, Format as DdsFormat, PixelInfo, Size,
 };
@@ -21,14 +20,6 @@ impl Texture {
     }
 
     pub fn save(&self, path: impl AsRef<Path>) -> Result<()> {
-        if let Some(header) = &self.opaque_dds_header {
-            let mut file = std::fs::File::create(path).map_err(|_| TextureError::WriteFailure)?;
-            file.write_all(header)
-                .and_then(|()| file.write_all(&self.data))
-                .map_err(|_| TextureError::WriteFailure)?;
-            return Ok(());
-        }
-
         let header = self.dds_header_bytes(0)?;
         let mut file = std::fs::File::create(path).map_err(|_| TextureError::WriteFailure)?;
         file.write_all(&header)
@@ -50,75 +41,54 @@ impl Texture {
             depth: 1,
             layers: 1,
             mip_levels: 1,
-            format: Format::Rgba8Unorm,
+            format: Format::R8G8B8A8_UNORM,
             alpha_mode: 0,
             is_cubemap: false,
             data: image.into_raw(),
             resource_dimension: ResourceDimension::Texture2D,
-            opaque_dds_header: None,
         })
     }
 
     fn from_dds(bytes: &[u8]) -> Result<Self> {
-        const DDS_HEADER_SIZE: usize = 128;
-        const DDS_DX10_HEADER_SIZE: usize = 148;
-
-        let raw = RawHeader::read(&mut Cursor::new(
-            bytes.get(4..).ok_or(TextureError::ReadFailure)?,
-        ))
-        .map_err(|_| TextureError::ReadFailure)?;
-        let header_len = if raw.dx10.is_some() {
-            DDS_DX10_HEADER_SIZE
-        } else {
-            DDS_HEADER_SIZE
-        };
-        let raw_header = bytes.get(..header_len).ok_or(TextureError::ReadFailure)?;
         let options = ParseOptions::new_permissive(Some(bytes.len() as u64));
-        let header = Header::from_raw(&raw, &options).ok();
+        let header =
+            Header::read(&mut Cursor::new(bytes), &options).map_err(|_| TextureError::BadInput)?;
+        let data_offset = Header::MAGIC
+            .len()
+            .checked_add(header.byte_len())
+            .ok_or(TextureError::BadInput)?;
         let data = bytes
-            .get(header_len..)
-            .ok_or(TextureError::ReadFailure)?
+            .get(data_offset..)
+            .ok_or(TextureError::BadInput)?
             .to_vec();
 
-        let width = header.as_ref().map_or(raw.width, Header::width);
-        let height = header.as_ref().map_or(raw.height, Header::height);
-        let depth = header
-            .as_ref()
-            .and_then(Header::depth)
-            .filter(|depth| *depth > 0)
-            .or_else(|| raw_depth(&raw))
-            .unwrap_or(1);
-        let is_cubemap = header
-            .as_ref()
-            .map_or_else(|| raw_is_cubemap(&raw), Header::is_cube_map);
-        let layers = header.as_ref().map_or_else(
-            || raw_array_layers(&raw, is_cubemap),
-            |header| array_layers(header, is_cubemap),
+        let width = header.width();
+        let height = header.height();
+        let depth = header.depth().filter(|depth| *depth > 0).unwrap_or(1);
+        let is_cubemap = header.is_cube_map();
+        let layers = array_layers(&header, is_cubemap);
+        let mip_levels = header.mipmap_count().get();
+        let alpha_mode = u32::from(header.alpha_mode());
+        let resource_dimension = header.dx10().map_or_else(
+            || {
+                if header.is_volume() || depth > 1 {
+                    ResourceDimension::Texture3D
+                } else {
+                    ResourceDimension::Texture2D
+                }
+            },
+            |dx10| dx10.resource_dimension,
         );
-        let mip_levels = header.as_ref().map_or_else(
-            || raw_mipmap_count(&raw),
-            |header| header.mipmap_count().get(),
-        );
-        let alpha_mode = header
-            .as_ref()
-            .map(Header::alpha_mode)
-            .map(u32::from)
-            .unwrap_or_else(|| raw_alpha_mode(&raw));
-        let resource_dimension = header
-            .as_ref()
-            .and_then(|header| header.dx10().map(|dx10| dx10.resource_dimension))
-            .or_else(|| raw_resource_dimension(&raw, depth))
-            .unwrap_or_else(|| texture_resource_dimension(depth));
-        let (mut format, decode_format, legacy_bgr24) = header
-            .as_ref()
-            .and_then(format_from_header)
-            .unwrap_or((Format::Unknown, None, false));
+        let (mut format, decode_format, legacy_bgr24) =
+            format_from_header(&header).ok_or(TextureError::BadInput)?;
+        let expected_data_size =
+            texture_data_size(decode_format, width, height, depth, layers, mip_levels)
+                .ok_or(TextureError::BadInput)?;
+        if data.len() < expected_data_size {
+            return Err(TextureError::BadInput);
+        }
 
-        let enough_data = decode_format
-            .and_then(|format| texture_data_size(format, width, height, depth, layers, mip_levels))
-            .is_some_and(|size| data.len() >= size);
-        let can_process = header.is_some() && decode_format.is_some() && enough_data;
-        let (data, opaque_dds_header) = if legacy_bgr24 && can_process {
+        let data = if legacy_bgr24 {
             // DirectXTex expands legacy 24-bit RGB DDS data when it loads it.
             // Normalize it here so it can use the regular RGBA processing path.
             let decoded = decode_subresources(
@@ -133,12 +103,10 @@ impl Texture {
                 ColorFormat::RGBA_U8,
             )
             .map_err(|_| TextureError::ReadFailure)?;
-            format = Format::Rgba8Unorm;
-            (decoded, None)
-        } else if can_process {
-            (data, None)
+            format = Format::R8G8B8A8_UNORM;
+            decoded
         } else {
-            (data, Some(raw_header.to_vec()))
+            data
         };
         Ok(Self {
             width,
@@ -151,7 +119,6 @@ impl Texture {
             is_cubemap,
             data,
             resource_dimension,
-            opaque_dds_header,
         })
     }
 
@@ -160,26 +127,23 @@ impl Texture {
             return Err(TextureError::BadInput);
         }
         let format = info.format;
-        let dds_format = format.dds_format().ok_or(TextureError::BadInput)?;
+        let dds_format = processable_format(format).ok_or(TextureError::BadInput)?;
         let layers = info
             .array_size
             .checked_mul(if info.is_cubemap != 0 { 6 } else { 1 })
             .ok_or(TextureError::BadInput)?;
-        let mip_levels = info.mip_levels.max(1);
+        let mip_levels = info.mip_levels;
+        let data_size = texture_data_size(
+            dds_format,
+            info.width,
+            info.height,
+            info.depth,
+            layers,
+            mip_levels,
+        )
+        .ok_or(TextureError::BadInput)?;
         let mut data = Vec::new();
-        for _layer in 0..layers {
-            for mip in 0..mip_levels {
-                let width = mip_dimension(info.width, mip);
-                let height = mip_dimension(info.height, mip);
-                let depth = mip_dimension(info.depth, mip);
-                let size = texture_data_size(dds_format, width, height, depth, 1, 1)
-                    .ok_or(TextureError::BadInput)?;
-                data.resize(
-                    data.len().checked_add(size).ok_or(TextureError::BadInput)?,
-                    0,
-                );
-            }
-        }
+        data.resize(data_size, 0);
 
         Ok(Self {
             width: info.width,
@@ -192,7 +156,6 @@ impl Texture {
             is_cubemap: info.is_cubemap != 0,
             data,
             resource_dimension: texture_resource_dimension(info.depth),
-            opaque_dds_header: None,
         })
     }
 
@@ -223,8 +186,9 @@ impl Texture {
         let can_use_legacy_header = self.alpha_mode == AlphaMode::Unknown as u32
             && self.resource_dimension != ResourceDimension::Texture1D
             && ((!self.is_cubemap && self.layers == 1) || (self.is_cubemap && self.layers == 6));
+        let format = self.format;
         let legacy_format = can_use_legacy_header
-            .then(|| legacy_pixel_format(self.format))
+            .then(|| legacy_pixel_format(format))
             .flatten();
 
         if let Some(pixel_format) = legacy_format {
@@ -241,7 +205,7 @@ impl Texture {
             return Ok(Header::Dx9(header));
         }
 
-        let format = self.format.to_dxgi().ok_or(TextureError::BadInput)?;
+        let format = to_dxgi(format).ok_or(TextureError::BadInput)?;
         let header = Dx10Header {
             width: self.width,
             height: self.height,
@@ -268,17 +232,6 @@ impl Texture {
     }
 
     pub fn to_bytes(&self) -> Result<Vec<u8>> {
-        if let Some(header) = &self.opaque_dds_header {
-            let size = header
-                .len()
-                .checked_add(self.data.len())
-                .ok_or(TextureError::BadInput)?;
-            let mut bytes = Vec::with_capacity(size);
-            bytes.extend_from_slice(header);
-            bytes.extend_from_slice(&self.data);
-            return Ok(bytes);
-        }
-
         let mut bytes = self.dds_header_bytes(self.data.len())?;
         bytes.extend_from_slice(&self.data);
         Ok(bytes)
@@ -317,56 +270,6 @@ fn texture_resource_dimension(depth: u32) -> ResourceDimension {
     }
 }
 
-fn raw_depth(raw: &RawHeader) -> Option<u32> {
-    (raw.flags.contains(DdsFlags::DEPTH) && raw.depth > 0).then_some(raw.depth)
-}
-
-fn raw_is_cubemap(raw: &RawHeader) -> bool {
-    raw.caps2.contains(Caps2::CUBE_MAP)
-        || raw
-            .dx10
-            .as_ref()
-            .is_some_and(|dx10| dx10.misc_flag.contains(MiscFlags::TEXTURE_CUBE))
-}
-
-fn raw_array_layers(raw: &RawHeader, is_cubemap: bool) -> u32 {
-    let array_size = raw.dx10.as_ref().map_or(1, |dx10| dx10.array_size.max(1));
-    if is_cubemap {
-        array_size.saturating_mul(6)
-    } else {
-        array_size
-    }
-}
-
-fn raw_mipmap_count(raw: &RawHeader) -> u32 {
-    if raw.flags.contains(DdsFlags::MIPMAP_COUNT)
-        || raw.caps.intersects(Caps::COMPLEX | Caps::MIPMAP)
-    {
-        raw.mipmap_count.max(1)
-    } else {
-        1
-    }
-}
-
-fn raw_alpha_mode(raw: &RawHeader) -> u32 {
-    raw.dx10
-        .as_ref()
-        .map_or(AlphaMode::Unknown as u32, |dx10| dx10.misc_flags2 & 0b111)
-}
-
-fn raw_resource_dimension(raw: &RawHeader, depth: u32) -> Option<ResourceDimension> {
-    raw.dx10
-        .as_ref()
-        .and_then(|dx10| ResourceDimension::try_from(dx10.resource_dimension).ok())
-        .or_else(|| {
-            Some(if raw.caps2.contains(Caps2::VOLUME) || depth > 1 {
-                ResourceDimension::Texture3D
-            } else {
-                ResourceDimension::Texture2D
-            })
-        })
-}
-
 fn array_layers(header: &Header, is_cubemap: bool) -> u32 {
     let array_size = header.array_size().max(1);
     if is_cubemap {
@@ -377,7 +280,7 @@ fn array_layers(header: &Header, is_cubemap: bool) -> u32 {
 }
 
 fn format_from_dds_format(format: DdsFormat) -> Option<Format> {
-    DxgiFormat::try_from(format).ok().map(Format::from_dxgi)
+    DxgiFormat::try_from(format).ok().and_then(from_dxgi)
 }
 
 fn legacy_fourcc_format(four_cc: FourCC) -> Option<(Format, DdsFormat)> {
@@ -385,31 +288,31 @@ fn legacy_fourcc_format(four_cc: FourCC) -> Option<(Format, DdsFormat)> {
     use Format as F;
 
     Some(match four_cc {
-        FourCC::DXT1 => (F::Bc1Unorm, D::BC1_UNORM),
-        FourCC::DXT2 | FourCC::DXT3 => (F::Bc2Unorm, D::BC2_UNORM),
-        FourCC::DXT4 | FourCC::DXT5 => (F::Bc3Unorm, D::BC3_UNORM),
-        FourCC::ATI1 | FourCC::BC4U => (F::Bc4Unorm, D::BC4_UNORM),
-        FourCC::BC4S => (F::Bc4Snorm, D::BC4_SNORM),
-        FourCC::ATI2 | FourCC::BC5U => (F::Bc5Unorm, D::BC5_UNORM),
-        FourCC::BC5S => (F::Bc5Snorm, D::BC5_SNORM),
+        FourCC::DXT1 => (F::BC1_UNORM, D::BC1_UNORM),
+        FourCC::DXT2 | FourCC::DXT3 => (F::BC2_UNORM, D::BC2_UNORM),
+        FourCC::DXT4 | FourCC::DXT5 => (F::BC3_UNORM, D::BC3_UNORM),
+        FourCC::ATI1 | FourCC::BC4U => (F::BC4_UNORM, D::BC4_UNORM),
+        FourCC::BC4S => (F::BC4_SNORM, D::BC4_SNORM),
+        FourCC::ATI2 | FourCC::BC5U => (F::BC5_UNORM, D::BC5_UNORM),
+        FourCC::BC5S => (F::BC5_SNORM, D::BC5_SNORM),
         _ => return None,
     })
 }
 
-fn format_from_header(header: &Header) -> Option<(Format, Option<DdsFormat>, bool)> {
+fn format_from_header(header: &Header) -> Option<(Format, DdsFormat, bool)> {
     use DdsFormat as D;
     use Format as F;
 
     match header {
         Header::Dx10(dx10) => {
-            let format = Format::from_dxgi(dx10.dxgi_format);
-            let decode_format = format.dds_format();
+            let format = from_dxgi(dx10.dxgi_format)?;
+            let decode_format = processable_format(format)?;
             Some((format, decode_format, false))
         }
         Header::Dx9(dx9) => match &dx9.pixel_format {
             Dx9PixelFormat::FourCC(four_cc) => {
                 let (format, decode_format) = legacy_fourcc_format(*four_cc)?;
-                Some((format, Some(decode_format), false))
+                Some((format, decode_format, false))
             }
             Dx9PixelFormat::Mask(mask) => {
                 if mask.flags.contains(PixelFormatFlags::LUMINANCE) {
@@ -420,11 +323,11 @@ fn format_from_header(header: &Header) -> Option<(Format, Option<DdsFormat>, boo
                         return None;
                     }
                     let (format, decode_format) = match mask.rgb_bit_count {
-                        RgbBitCount::Count8 => (F::R8Unorm, D::R8_UNORM),
-                        RgbBitCount::Count16 => (F::R16Unorm, D::R16_UNORM),
+                        RgbBitCount::Count8 => (F::R8_UNORM, D::R8_UNORM),
+                        RgbBitCount::Count16 => (F::R16_UNORM, D::R16_UNORM),
                         _ => return None,
                     };
-                    return Some((format, Some(decode_format), false));
+                    return Some((format, decode_format, false));
                 }
 
                 // Legacy RGB24 DDS data is stored as B, G, R bytes. DirectXTex
@@ -432,12 +335,13 @@ fn format_from_header(header: &Header) -> Option<(Format, Option<DdsFormat>, boo
                 if mask.flags.contains(PixelFormatFlags::RGB)
                     && mask.rgb_bit_count == RgbBitCount::Count24
                 {
-                    return Some((F::Rgba8Unorm, Some(D::R8G8B8_UNORM), true));
+                    return Some((F::R8G8B8A8_UNORM, D::B8G8R8_UNORM, true));
                 }
 
                 let decode_format = DdsFormat::from_header(header).ok()?;
                 let format = format_from_dds_format(decode_format)?;
-                Some((format, Some(decode_format), false))
+                let decode_format = processable_format(format)?;
+                Some((format, decode_format, false))
             }
         },
     }
@@ -499,7 +403,7 @@ fn alpha_mode_from_raw(value: u32) -> AlphaMode {
 fn legacy_pixel_format(format: Format) -> Option<Dx9PixelFormat> {
     use Format as F;
     Some(match format {
-        F::R8Unorm => MaskPixelFormat {
+        F::R8_UNORM => MaskPixelFormat {
             flags: PixelFormatFlags::LUMINANCE,
             rgb_bit_count: RgbBitCount::Count8,
             r_bit_mask: 0xff,
@@ -508,7 +412,7 @@ fn legacy_pixel_format(format: Format) -> Option<Dx9PixelFormat> {
             a_bit_mask: 0,
         }
         .into(),
-        F::Rgba8Unorm => MaskPixelFormat {
+        F::R8G8B8A8_UNORM => MaskPixelFormat {
             flags: PixelFormatFlags::RGB | PixelFormatFlags::ALPHAPIXELS,
             rgb_bit_count: RgbBitCount::Count32,
             r_bit_mask: 0x0000_00ff,
@@ -517,7 +421,7 @@ fn legacy_pixel_format(format: Format) -> Option<Dx9PixelFormat> {
             a_bit_mask: 0xff00_0000,
         }
         .into(),
-        F::Bgra8Unorm => MaskPixelFormat {
+        F::B8G8R8A8_UNORM => MaskPixelFormat {
             flags: PixelFormatFlags::RGB | PixelFormatFlags::ALPHAPIXELS,
             rgb_bit_count: RgbBitCount::Count32,
             r_bit_mask: 0x00ff_0000,
@@ -526,11 +430,11 @@ fn legacy_pixel_format(format: Format) -> Option<Dx9PixelFormat> {
             a_bit_mask: 0xff00_0000,
         }
         .into(),
-        F::Bc1Unorm => FourCC::DXT1.into(),
-        F::Bc2Unorm => FourCC::DXT3.into(),
-        F::Bc3Unorm => FourCC::DXT5.into(),
-        F::Bc4Unorm => FourCC::BC4U.into(),
-        F::Bc5Unorm => FourCC::ATI2.into(),
+        F::BC1_UNORM => FourCC::DXT1.into(),
+        F::BC2_UNORM => FourCC::DXT3.into(),
+        F::BC3_UNORM => FourCC::DXT5.into(),
+        F::BC4_UNORM => FourCC::BC4U.into(),
+        F::BC5_UNORM => FourCC::ATI2.into(),
         _ => return None,
     })
 }

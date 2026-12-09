@@ -6,7 +6,7 @@ use crate::{
         compute_resize_dimension, compute_resize_dimension_ratio, is_pow2, optimal_mip_count,
         Dimension, ResizeRatio,
     },
-    Format, Game, Texture, TextureError,
+    Format, FormatExt, Game, Texture, TextureError,
 };
 use dds::header::AlphaMode;
 
@@ -24,7 +24,7 @@ pub enum TextureType {
     EnvironmentMask,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BestFormatFor {
     pub uncompressed: Format,
     pub uncompressed_opaque: Format,
@@ -101,7 +101,7 @@ pub struct Settings {
     pub landscape_textures: Vec<NormalizedPath>,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OptimizationSteps {
     pub resize: Option<Dimension>,
     pub add_transparent_alpha: bool,
@@ -122,17 +122,17 @@ impl Settings {
             mipmaps: true,
             use_format_whitelist: true,
             allowed_formats: vec![
-                Format::Bc3Unorm,
-                Format::Bc1Unorm,
-                Format::Rgba8Unorm,
-                Format::Bgra8Unorm,
-                Format::Bgrx8Unorm,
+                Format::BC3_UNORM,
+                Format::BC1_UNORM,
+                Format::R8G8B8A8_UNORM,
+                Format::B8G8R8A8_UNORM,
+                Format::B8G8R8X8_UNORM,
             ],
             output_format: BestFormatFor {
-                uncompressed: Format::Bgra8Unorm,
-                uncompressed_opaque: Format::Rgba8Unorm,
-                compressed: Format::Bc3Unorm,
-                compressed_opaque: Format::Bc1Unorm,
+                uncompressed: Format::B8G8R8A8_UNORM,
+                uncompressed_opaque: Format::R8G8B8A8_UNORM,
+                compressed: Format::BC3_UNORM,
+                compressed_opaque: Format::BC1_UNORM,
             },
             landscape_textures: Vec::new(),
         };
@@ -140,16 +140,16 @@ impl Settings {
         if is_modern_game {
             settings.compress = true;
             settings.allowed_formats = vec![
-                Format::Bc7Unorm,
-                Format::Bc5Unorm,
-                Format::Bc3Unorm,
-                Format::Bc1Unorm,
-                Format::Rgba8Unorm,
-                Format::Bgra8Unorm,
-                Format::Bgrx8Unorm,
+                Format::BC7_UNORM,
+                Format::BC5_UNORM,
+                Format::BC3_UNORM,
+                Format::BC1_UNORM,
+                Format::R8G8B8A8_UNORM,
+                Format::B8G8R8A8_UNORM,
+                Format::B8G8R8X8_UNORM,
             ];
-            settings.output_format.compressed = Format::Bc7Unorm;
-            settings.output_format.compressed_opaque = Format::Bc7Unorm;
+            settings.output_format.compressed = Format::BC7_UNORM;
+            settings.output_format.compressed_opaque = Format::BC7_UNORM;
         }
 
         settings
@@ -162,15 +162,21 @@ pub fn compute_texture_steps(
     settings: &Settings,
 ) -> crate::texture::Result<OptimizationSteps> {
     let info = texture.info();
+    let current_format = info.format;
     let texture_type = if info.is_cubemap != 0 {
         Some(TextureType::Cube)
     } else {
         guess_texture_type_from_path(path)
     };
-    let mut result = OptimizationSteps::default();
-    result.convert = conversion_required(texture, path, settings);
+    let mut result = OptimizationSteps {
+        resize: None,
+        add_transparent_alpha: false,
+        mipmaps: false,
+        best_format: current_format,
+        convert: conversion_required(texture, path, settings),
+    };
 
-    if settings.compress && !info.format.is_compressed() {
+    if settings.compress && !current_format.is_compressed() {
         result.convert = true;
     }
 
@@ -190,9 +196,9 @@ pub fn compute_texture_steps(
     let rebuild_mips = result.resize.is_some() || result.mipmaps;
 
     let landscape_texture = settings.game == Game::Sse && is_landscape_texture(path, settings);
-    let needs_alpha_for_format = output_format_depends_on_alpha(texture.format, dim, settings)
+    let needs_alpha_for_format = output_format_depends_on_alpha(current_format, dim, settings)
         || (!landscape_texture
-            && role_format_depends_on_alpha(texture_type, texture.format, dim, settings));
+            && role_format_depends_on_alpha(texture_type, current_format, dim, settings));
     let opaque_alpha = if landscape_texture || needs_alpha_for_format {
         if rebuild_mips {
             texture.alpha_all_opaque_at_mip(0)?
@@ -205,7 +211,7 @@ pub fn compute_texture_steps(
     result.add_transparent_alpha = landscape_texture && opaque_alpha;
 
     result.best_format = best_output_format(
-        texture.format,
+        current_format,
         opaque_alpha,
         dim,
         settings,
@@ -219,15 +225,16 @@ pub fn optimize_texture(
     texture: &mut Texture,
     steps: OptimizationSteps,
 ) -> crate::texture::Result<()> {
+    let current_format = texture.format;
     if steps.resize.is_none()
         && !steps.add_transparent_alpha
         && !steps.mipmaps
-        && texture.format == steps.best_format
+        && current_format == steps.best_format
     {
         return Ok(());
     }
 
-    let must_decompress = texture.format.is_compressed();
+    let must_decompress = current_format.is_compressed();
     let should_convert = steps.convert || must_decompress || !steps.best_format.has_alpha();
 
     if let Some(resize) = steps.resize {
@@ -253,9 +260,9 @@ pub fn optimize_texture(
 }
 
 fn conversion_required(texture: &Texture, path: &Path, settings: &Settings) -> bool {
-    let forbidden =
-        settings.use_format_whitelist && !settings.allowed_formats.contains(&texture.format);
     let info = texture.info();
+    let forbidden =
+        settings.use_format_whitelist && !settings.allowed_formats.contains(&info.format);
     let bad_cubemap = info.is_cubemap != 0
         && !info.format.is_compressed()
         && (AlphaMode::try_from(info.alpha_mode).ok() == Some(AlphaMode::Opaque)
@@ -325,7 +332,7 @@ fn best_output_format(
         // Tangent-space normals need two high quality channels. Preserve BC7
         // when alpha contains data (commonly a specular mask in Bethesda DDSes).
         Some(TextureType::Normal) if opaque_alpha && can_encode_bc5_normal(current_format) => {
-            Format::Bc5Unorm
+            Format::BC5_UNORM
         }
         // These roles can be scalar masks or height maps. Use BC4 only when
         // the source is explicitly single-channel; packed RGB/RGBA maps stay
@@ -336,7 +343,7 @@ fn best_output_format(
             | TextureType::Glow
             | TextureType::Backlight
             | TextureType::EnvironmentMask,
-        ) if is_single_channel_unorm(current_format) => Format::Bc4Unorm,
+        ) if is_single_channel_unorm(current_format) => Format::BC4_UNORM,
         // Diffuse and cubemap textures keep BC7; model-space normals also
         // retain all three direction channels.
         _ => best_format,
@@ -346,21 +353,21 @@ fn best_output_format(
 fn can_encode_bc5_normal(current_format: Format) -> bool {
     matches!(
         current_format,
-        Format::Rg8Unorm
-            | Format::R16G16Unorm
-            | Format::R16G16B16A16Unorm
-            | Format::Rgba8Unorm
-            | Format::Bc1Unorm
-            | Format::Bc2Unorm
-            | Format::Bc3Unorm
-            | Format::Bc5Unorm
-            | Format::Bgra8Unorm
-            | Format::Bc7Unorm
+        Format::R8G8_UNORM
+            | Format::R16G16_UNORM
+            | Format::R16G16B16A16_UNORM
+            | Format::R8G8B8A8_UNORM
+            | Format::BC1_UNORM
+            | Format::BC2_UNORM
+            | Format::BC3_UNORM
+            | Format::BC5_UNORM
+            | Format::B8G8R8A8_UNORM
+            | Format::BC7_UNORM
     )
 }
 
 fn is_single_channel_unorm(current_format: Format) -> bool {
-    matches!(current_format, Format::R8Unorm | Format::Bc4Unorm)
+    matches!(current_format, Format::R8_UNORM | Format::BC4_UNORM)
 }
 
 fn can_be_compressed(dim: Dimension) -> bool {
@@ -395,13 +402,9 @@ mod tests {
         mip_levels: u32,
     ) -> Texture {
         Texture::create(TextureInfo {
-            width,
-            height,
-            depth: 1,
             array_size,
             mip_levels,
-            format,
-            ..TextureInfo::default()
+            ..TextureInfo::new(width, height, format)
         })
         .unwrap()
     }
@@ -413,10 +416,10 @@ mod tests {
         settings.mipmaps = false;
         settings.use_format_whitelist = false;
         settings.output_format = BestFormatFor {
-            uncompressed: Format::Rgba8Unorm,
-            uncompressed_opaque: Format::Rgba8Unorm,
-            compressed: Format::Bc7Unorm,
-            compressed_opaque: Format::Bc5Unorm,
+            uncompressed: Format::R8G8B8A8_UNORM,
+            uncompressed_opaque: Format::R8G8B8A8_UNORM,
+            compressed: Format::BC7_UNORM,
+            compressed_opaque: Format::BC5_UNORM,
         };
         settings
     }
@@ -425,24 +428,24 @@ mod tests {
     fn game_defaults_match_existing_presets() {
         let sse = Settings::for_game(Game::Sse);
         assert!(sse.compress);
-        assert_eq!(sse.output_format.compressed, Format::Bc7Unorm);
-        assert_eq!(sse.output_format.compressed_opaque, Format::Bc7Unorm);
+        assert_eq!(sse.output_format.compressed, Format::BC7_UNORM);
+        assert_eq!(sse.output_format.compressed_opaque, Format::BC7_UNORM);
         assert_eq!(
             sse.allowed_formats,
             [
-                Format::Bc7Unorm,
-                Format::Bc5Unorm,
-                Format::Bc3Unorm,
-                Format::Bc1Unorm,
-                Format::Rgba8Unorm,
-                Format::Bgra8Unorm,
-                Format::Bgrx8Unorm,
+                Format::BC7_UNORM,
+                Format::BC5_UNORM,
+                Format::BC3_UNORM,
+                Format::BC1_UNORM,
+                Format::R8G8B8A8_UNORM,
+                Format::B8G8R8A8_UNORM,
+                Format::B8G8R8X8_UNORM,
             ]
         );
 
         let tes3 = Settings::for_game(Game::Tes3);
         assert!(!tes3.compress);
-        assert_eq!(tes3.output_format.compressed, Format::Bc3Unorm);
+        assert_eq!(tes3.output_format.compressed, Format::BC3_UNORM);
         assert_eq!(Settings::for_game(Game::Custom).game, Game::Custom);
     }
 
@@ -484,7 +487,7 @@ mod tests {
 
     #[test]
     fn optimization_steps_preserve_resize_mipmap_and_format_policy() {
-        let mut texture = make_texture(512, 512, Format::Rgba8Unorm, 1, 1);
+        let mut texture = make_texture(512, 512, Format::R8G8B8A8_UNORM, 1, 1);
         texture.data.fill(255);
         let mut settings = bare_settings();
         settings.compress = true;
@@ -498,13 +501,13 @@ mod tests {
         assert_eq!(steps.resize, Some(Dimension { w: 128, h: 128 }));
         assert!(!steps.add_transparent_alpha);
         assert!(steps.mipmaps);
-        assert_eq!(steps.best_format, Format::Bc5Unorm);
+        assert_eq!(steps.best_format, Format::BC5_UNORM);
         assert!(steps.convert);
     }
 
     #[test]
     fn discarded_mips_do_not_affect_alpha_format_selection() {
-        let mut texture = make_texture(8, 8, Format::Rgba8Unorm, 1, 2);
+        let mut texture = make_texture(8, 8, Format::R8G8B8A8_UNORM, 1, 2);
         texture.data.fill(255);
         for pixel in texture.data[8 * 8 * 4..].chunks_exact_mut(4) {
             pixel[3] = 0;
@@ -515,7 +518,7 @@ mod tests {
         let retained_steps =
             compute_texture_steps(&texture, Path::new("textures/test/rock_d.dds"), &settings)
                 .unwrap();
-        assert_eq!(retained_steps.best_format, Format::Bc7Unorm);
+        assert_eq!(retained_steps.best_format, Format::BC7_UNORM);
 
         settings.resize = ResizeSpec::Target(Dimension { w: 4, h: 4 });
         let resized_steps =
@@ -523,70 +526,64 @@ mod tests {
                 .unwrap();
         assert_eq!(resized_steps.resize, Some(Dimension { w: 4, h: 4 }));
         assert!(resized_steps.mipmaps);
-        assert_eq!(resized_steps.best_format, Format::Bc5Unorm);
+        assert_eq!(resized_steps.best_format, Format::BC5_UNORM);
     }
 
     #[test]
     fn best_format_does_not_force_conversion_when_policy_keeps_source_format() {
-        let mut texture = make_texture(8, 8, Format::Rgba8Unorm, 1, 1);
+        let mut texture = make_texture(8, 8, Format::R8G8B8A8_UNORM, 1, 1);
         texture.data.fill(255);
         let mut settings = bare_settings();
-        settings.output_format.uncompressed = Format::Bgra8Unorm;
-        settings.output_format.uncompressed_opaque = Format::Bgra8Unorm;
+        settings.output_format.uncompressed = Format::B8G8R8A8_UNORM;
+        settings.output_format.uncompressed_opaque = Format::B8G8R8A8_UNORM;
 
         let steps = compute_texture_steps(&texture, Path::new("texture.dds"), &settings).unwrap();
-        assert_eq!(steps.best_format, Format::Bgra8Unorm);
+        assert_eq!(steps.best_format, Format::B8G8R8A8_UNORM);
         assert!(!steps.convert);
 
         optimize_texture(&mut texture, steps).unwrap();
-        assert_eq!(texture.format, Format::Rgba8Unorm);
+        assert_eq!(texture.format, Format::R8G8B8A8_UNORM);
     }
 
     #[test]
     fn role_aware_format_selection_uses_channel_efficient_game_formats() {
         let settings = Settings::for_game(Game::Sse);
 
-        let mut normal = make_texture(8, 8, Format::Rgba8Unorm, 1, 1);
+        let mut normal = make_texture(8, 8, Format::R8G8B8A8_UNORM, 1, 1);
         for pixel in normal.data.chunks_exact_mut(4) {
             pixel[3] = 255;
         }
         let normal_steps =
             compute_texture_steps(&normal, Path::new("textures/test/rock_n.dds"), &settings)
                 .unwrap();
-        assert_eq!(normal_steps.best_format, Format::Bc5Unorm);
+        assert_eq!(normal_steps.best_format, Format::BC5_UNORM);
 
-        let scalar = make_texture(8, 8, Format::R8Unorm, 1, 1);
+        let scalar = make_texture(8, 8, Format::R8_UNORM, 1, 1);
         let scalar_steps =
             compute_texture_steps(&scalar, Path::new("textures/test/rock_p.dds"), &settings)
                 .unwrap();
-        assert_eq!(scalar_steps.best_format, Format::Bc4Unorm);
+        assert_eq!(scalar_steps.best_format, Format::BC4_UNORM);
 
-        let diffuse = make_texture(8, 8, Format::Rgba8Unorm, 1, 1);
+        let diffuse = make_texture(8, 8, Format::R8G8B8A8_UNORM, 1, 1);
         let diffuse_steps =
             compute_texture_steps(&diffuse, Path::new("textures/test/rock_d.dds"), &settings)
                 .unwrap();
-        assert_eq!(diffuse_steps.best_format, Format::Bc7Unorm);
+        assert_eq!(diffuse_steps.best_format, Format::BC7_UNORM);
 
         let cubemap = Texture::create(TextureInfo {
-            width: 8,
-            height: 8,
-            depth: 1,
-            array_size: 1,
-            mip_levels: 1,
-            format: Format::Rgba8Unorm,
             is_cubemap: 1,
-            ..TextureInfo::default()
+            ..TextureInfo::new(8, 8, Format::R8G8B8A8_UNORM)
         })
         .unwrap();
         let cube_steps =
             compute_texture_steps(&cubemap, Path::new("textures/test/sky_e.dds"), &settings)
                 .unwrap();
-        assert_eq!(cube_steps.best_format, Format::Bc7Unorm);
+        assert_eq!(cube_steps.best_format, Format::BC7_UNORM);
     }
 
     #[test]
     fn no_op_optimization_preserves_compressed_blocks() {
-        let mut texture = make_texture(32, 32, Format::Rgba8Unorm, 1, 1);
+        let mut texture = make_texture(32, 32, Format::R8G8B8A8_UNORM, 1, 1);
         for (index, pixel) in texture.data.chunks_exact_mut(4).enumerate() {
             pixel.copy_from_slice(
                 [
@@ -598,22 +595,25 @@ mod tests {
                 .as_slice(),
             );
         }
-        texture.convert(Format::Bc7Unorm).unwrap();
+        texture.convert(Format::BC7_UNORM).unwrap();
         let original_blocks = texture.data.clone();
         let steps = OptimizationSteps {
-            best_format: Format::Bc7Unorm,
-            ..OptimizationSteps::default()
+            resize: None,
+            add_transparent_alpha: false,
+            mipmaps: false,
+            best_format: Format::BC7_UNORM,
+            convert: false,
         };
 
         optimize_texture(&mut texture, steps).unwrap();
 
         assert_eq!(texture.data, original_blocks);
-        assert_eq!(texture.format, Format::Bc7Unorm);
+        assert_eq!(texture.format, Format::BC7_UNORM);
     }
 
     #[test]
     fn full_optimize_pipeline_resizes_mipmaps_and_compresses() {
-        let mut texture = make_texture(512, 512, Format::Rgba8Unorm, 1, 1);
+        let mut texture = make_texture(512, 512, Format::R8G8B8A8_UNORM, 1, 1);
         for (index, pixel) in texture.data.chunks_exact_mut(4).enumerate() {
             pixel.copy_from_slice(&[
                 (index % 251) as u8,
@@ -635,26 +635,26 @@ mod tests {
         assert_eq!(texture.width, 128);
         assert_eq!(texture.height, 128);
         assert_eq!(texture.mip_levels, 8);
-        assert_eq!(texture.format, Format::Bc5Unorm);
+        assert_eq!(texture.format, Format::BC5_UNORM);
     }
 
     #[test]
     fn tiny_odd_and_one_pixel_inputs_keep_valid_mip_chains() {
-        let mut tiny = make_texture(3, 2, Format::Rgba8Unorm, 1, 1);
+        let mut tiny = make_texture(3, 2, Format::R8G8B8A8_UNORM, 1, 1);
         let mut tiny_settings = bare_settings();
         tiny_settings.compress = true;
         tiny_settings.mipmaps = true;
         let tiny_steps =
             compute_texture_steps(&tiny, Path::new("tiny.dds"), &tiny_settings).unwrap();
-        assert_eq!(tiny_steps.best_format, Format::Rgba8Unorm);
+        assert_eq!(tiny_steps.best_format, Format::R8G8B8A8_UNORM);
         assert!(tiny_steps.convert);
         assert!(tiny_steps.mipmaps);
         optimize_texture(&mut tiny, tiny_steps).unwrap();
         assert_eq!(tiny.mip_levels, 2);
-        assert_eq!(tiny.format, Format::Rgba8Unorm);
+        assert_eq!(tiny.format, Format::R8G8B8A8_UNORM);
         assert_eq!(tiny.mip_rgba8(0, 1).unwrap().len(), 4);
 
-        let mut one_pixel = make_texture(1, 1, Format::Rgba8Unorm, 1, 1);
+        let mut one_pixel = make_texture(1, 1, Format::R8G8B8A8_UNORM, 1, 1);
         let mut mip_settings = bare_settings();
         mip_settings.mipmaps = true;
         let steps = compute_texture_steps(&one_pixel, Path::new("one.dds"), &mip_settings).unwrap();
@@ -665,7 +665,7 @@ mod tests {
 
     #[test]
     fn resizing_partial_mip_chain_rebuilds_every_level() {
-        let mut texture = make_texture(15, 9, Format::Rgba8Unorm, 1, 2);
+        let mut texture = make_texture(15, 9, Format::R8G8B8A8_UNORM, 1, 2);
         let mut settings = bare_settings();
         settings.resize = ResizeSpec::Target(Dimension { w: 8, h: 4 });
         let steps = compute_texture_steps(&texture, Path::new("partial.dds"), &settings).unwrap();
@@ -680,13 +680,15 @@ mod tests {
 
     #[test]
     fn alpha_removal_rejects_nonopaque_pixels() {
-        let mut texture = make_texture(4, 4, Format::Rgba8Unorm, 1, 1);
+        let mut texture = make_texture(4, 4, Format::R8G8B8A8_UNORM, 1, 1);
         texture.data.fill(255);
         texture.data[3] = 128;
         let steps = OptimizationSteps {
-            best_format: Format::Bc5Unorm,
+            resize: None,
+            add_transparent_alpha: false,
+            mipmaps: false,
+            best_format: Format::BC5_UNORM,
             convert: true,
-            ..OptimizationSteps::default()
         };
         assert_eq!(
             optimize_texture(&mut texture, steps),
@@ -696,7 +698,7 @@ mod tests {
 
     #[test]
     fn landscape_rule_adds_transparent_alpha_only_for_matching_path() {
-        let mut texture = make_texture(4, 4, Format::Rgba8Unorm, 1, 1);
+        let mut texture = make_texture(4, 4, Format::R8G8B8A8_UNORM, 1, 1);
         texture.data.fill(255);
         let mut settings = bare_settings();
         settings.landscape_textures =
@@ -726,7 +728,7 @@ mod tests {
 
     #[test]
     fn landscape_rule_does_not_match_a_prefix_inside_another_component() {
-        let texture = make_texture(4, 4, Format::Rgba8Unorm, 1, 1);
+        let texture = make_texture(4, 4, Format::R8G8B8A8_UNORM, 1, 1);
         let mut settings = bare_settings();
         settings.landscape_textures =
             vec![NormalizedPath::new("landscape/file.dds", TEXTURES_PREFIX)];

@@ -8,33 +8,39 @@ use texture_compressor::{
     AlphaPolicy, Effort, Format as BlockFormat, HdrImageView, ImageView, Settings,
 };
 
-pub(crate) fn encode_texture(source: &Texture, target: Format) -> Result<Option<Vec<u8>>> {
+pub(crate) fn encode_texture(source: &Texture, target: Format) -> Result<Vec<u8>> {
     let data = match target {
-        Format::Bc1Unorm => encode_rgba8_texture(source, BlockFormat::Bc1, Effort::Quality, true)?,
-        Format::Bc2Unorm => encode_bc2(source)?,
-        Format::Bc3Unorm => encode_rgba8_texture(source, BlockFormat::Bc3, Effort::Quality, false)?,
-        Format::Bc4Unorm => encode_rgba8_texture(source, BlockFormat::Bc4, Effort::Quality, false)?,
-        Format::Bc4Snorm => {
+        Format::BC1_UNORM => encode_rgba8_texture(source, BlockFormat::Bc1, Effort::Quality, true)?,
+        Format::BC2_UNORM => encode_bc2(source)?,
+        Format::BC3_UNORM => {
+            encode_rgba8_texture(source, BlockFormat::Bc3, Effort::Quality, false)?
+        }
+        Format::BC4_UNORM => {
+            encode_rgba8_texture(source, BlockFormat::Bc4, Effort::Quality, false)?
+        }
+        Format::BC4_SNORM => {
             let mut data = encode_rgba8_texture(source, BlockFormat::Bc4, Effort::Quality, false)?;
             convert_bc45_endpoints_to_snorm(&mut data, 8);
             data
         }
-        Format::Bc5Unorm => encode_rgba8_texture(source, BlockFormat::Bc5, Effort::Quality, false)?,
-        Format::Bc5Snorm => {
+        Format::BC5_UNORM => {
+            encode_rgba8_texture(source, BlockFormat::Bc5, Effort::Quality, false)?
+        }
+        Format::BC5_SNORM => {
             let mut data = encode_rgba8_texture(source, BlockFormat::Bc5, Effort::Quality, false)?;
             convert_bc45_endpoints_to_snorm(&mut data, 16);
             data
         }
-        Format::Bc6hUf16 => encode_bc6h(source, BlockFormat::Bc6hUf16)?,
-        Format::Bc6hSf16 => encode_bc6h(source, BlockFormat::Bc6hSf16)?,
-        Format::Bc7Unorm => encode_rgba8_texture(source, BlockFormat::Bc7, Effort::Fast, false)?,
-        _ => return Ok(None),
+        Format::BC6H_UF16 => encode_bc6h(source, BlockFormat::Bc6hUf16)?,
+        Format::BC6H_SF16 => encode_bc6h(source, BlockFormat::Bc6hSf16)?,
+        Format::BC7_UNORM => encode_rgba8_texture(source, BlockFormat::Bc7, Effort::Fast, false)?,
+        _ => return Err(TextureError::BadInput),
     };
-    Ok(Some(data))
+    Ok(data)
 }
 
 fn rgba8_mip(source: &Texture, layer: u32, mip: u32) -> Result<Cow<'_, [u8]>> {
-    if source.format == Format::Rgba8Unorm {
+    if source.format == Format::R8G8B8A8_UNORM {
         Ok(Cow::Borrowed(source.mip_data(layer, mip)?))
     } else {
         Ok(Cow::Owned(source.mip_rgba8(layer, mip)?))
@@ -211,17 +217,8 @@ mod tests {
     use super::*;
 
     fn rgba_texture(alpha: impl Fn(u32, u32) -> u8) -> Texture {
-        let mut texture = Texture::create(crate::TextureInfo {
-            width: 16,
-            height: 16,
-            depth: 1,
-            array_size: 1,
-            mip_levels: 1,
-            format: Format::Rgba8Unorm,
-            alpha_mode: 0,
-            is_cubemap: 0,
-        })
-        .unwrap();
+        let mut texture =
+            Texture::create(crate::TextureInfo::new(16, 16, Format::R8G8B8A8_UNORM)).unwrap();
         for y in 0..texture.height {
             for x in 0..texture.width {
                 let offset = ((y * texture.width + x) * 4) as usize;
@@ -239,7 +236,7 @@ mod tests {
     #[test]
     fn bc1_cutouts_keep_their_one_bit_alpha() {
         let mut texture = rgba_texture(|x, y| if (x + y) % 2 == 0 { 0 } else { 255 });
-        texture.convert(Format::Bc1Unorm).unwrap();
+        texture.convert(Format::BC1_UNORM).unwrap();
         let decoded = texture.mip_rgba8(0, 0).unwrap();
 
         for (index, pixel) in decoded.chunks_exact(4).enumerate() {
@@ -252,7 +249,7 @@ mod tests {
     #[test]
     fn bc2_alpha_uses_four_bit_precision() {
         let mut texture = rgba_texture(|x, y| ((x * 11 + y * 7) & 255) as u8);
-        texture.convert(Format::Bc2Unorm).unwrap();
+        texture.convert(Format::BC2_UNORM).unwrap();
         let decoded = texture.mip_rgba8(0, 0).unwrap();
         let source = rgba_texture(|x, y| ((x * 11 + y * 7) & 255) as u8);
         let alpha_error = source
@@ -271,7 +268,7 @@ mod tests {
     fn bc3_conversion_preserves_varying_alpha_in_the_encoded_surface() {
         let mut texture = rgba_texture(|x, y| ((x * 11 + y * 7) & 255) as u8);
         let source = texture.data.clone();
-        texture.convert(Format::Bc3Unorm).unwrap();
+        texture.convert(Format::BC3_UNORM).unwrap();
         let decoded = texture.mip_rgba8(0, 0).unwrap();
         let alpha_error = source
             .chunks_exact(4)
@@ -288,7 +285,7 @@ mod tests {
     #[test]
     fn bc4_and_bc5_snorm_preserve_negative_and_zero_channels() {
         for (format, expected_channels) in
-            [(Format::Bc4Snorm, [0, 0]), (Format::Bc5Snorm, [0, 128])]
+            [(Format::BC4_SNORM, [0, 0]), (Format::BC5_SNORM, [0, 128])]
         {
             let mut texture = rgba_texture(|_, _| 255);
             for pixel in texture.data.chunks_exact_mut(4) {

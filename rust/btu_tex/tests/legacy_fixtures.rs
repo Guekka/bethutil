@@ -111,10 +111,10 @@ fn legacy_processing_outputs_remain_compatible() {
         |texture, _| texture.make_transparent_alpha(),
     );
     assert_expected("convert", "convert to BC7", |texture, _| {
-        texture.convert(Format::Bc7Unorm)
+        texture.convert(Format::BC7_UNORM)
     });
     assert_expected("convert2", "convert2 to BC7", |texture, _| {
-        texture.convert(Format::Bc7Unorm)
+        texture.convert(Format::BC7_UNORM)
     });
     assert_expected("generate_mipmaps", "generate mipmaps", |texture, _| {
         texture.generate_mipmaps()
@@ -139,7 +139,7 @@ fn legacy_processing_outputs_remain_compatible() {
     };
     let path = root.join("convert_bc1/in/01.dds");
     let mut texture = Texture::load(path).expect("load BC1 input fixture");
-    texture.convert(Format::Bc1Unorm).expect("convert to BC1");
+    texture.convert(Format::BC1_UNORM).expect("convert to BC1");
     let expected =
         Texture::load(root.join("convert_bc1/expected/01.dds")).expect("load BC1 expected fixture");
     assert_same_layout(&texture, &expected);
@@ -178,8 +178,8 @@ fn assert_crunch_compression_quality(dataset: &str, name: &str, format: Format) 
 
 #[test]
 fn rust_bc1_and_bc3_match_crunch_fixture_quality() {
-    assert_crunch_compression_quality("crunch_compress_dxt1", "rock.dds", Format::Bc1Unorm);
-    assert_crunch_compression_quality("crunch_compress_dxt5", "rock_n.dds", Format::Bc3Unorm);
+    assert_crunch_compression_quality("crunch_compress_dxt1", "rock.dds", Format::BC1_UNORM);
+    assert_crunch_compression_quality("crunch_compress_dxt5", "rock_n.dds", Format::BC3_UNORM);
 }
 
 #[test]
@@ -219,13 +219,13 @@ fn legacy_optimize_pipeline_output_remains_compatible() {
 
     let mut settings = Settings::for_game(Game::Sse);
     settings.output_format = BestFormatFor {
-        uncompressed: Format::Bgra8Unorm,
-        uncompressed_opaque: Format::Rgba8Unorm,
-        compressed: Format::Bc7Unorm,
-        compressed_opaque: Format::Bc1Unorm,
+        uncompressed: Format::B8G8R8A8_UNORM,
+        uncompressed_opaque: Format::R8G8B8A8_UNORM,
+        compressed: Format::BC7_UNORM,
+        compressed_opaque: Format::BC1_UNORM,
     };
     settings.use_format_whitelist = true;
-    settings.allowed_formats = vec![Format::Bc7Unorm, Format::Rgba8Unorm];
+    settings.allowed_formats = vec![Format::BC7_UNORM, Format::R8G8B8A8_UNORM];
     settings.compress = true;
     settings.mipmaps = true;
     settings.resize = ResizeSpec::Target(Dimension { w: 128, h: 128 });
@@ -248,8 +248,8 @@ fn legacy_optimize_pipeline_output_remains_compatible() {
             // If resizing discards all source mips except mip zero, alpha confined to
             // lower source mips no longer requires BC7 in the rebuilt output.
             assert!(rebuilds_mips && source_top_mip_is_opaque && source_lower_mips_have_alpha);
-            assert_eq!(texture.info().format, Format::Bc1Unorm);
-            assert_eq!(expected.info().format, Format::Bc7Unorm);
+            assert_eq!(texture.info().format, Format::BC1_UNORM);
+            assert_eq!(expected.info().format, Format::BC7_UNORM);
             assert_same_layout_except_format(&texture, &expected);
         }
         let error = mse(&texture, &expected).expect("compare optimized texture");
