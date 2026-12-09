@@ -3,7 +3,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use bethutil_tex::{
+use bethutil::{
     compute_texture_steps,
     dimension::{compute_resize_dimension_ratio, Dimension, ResizeRatio},
     format::Format,

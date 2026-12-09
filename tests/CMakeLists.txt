@@ -89,12 +89,12 @@ acquire_test("crunch_compress_dxt5")
 find_program(CARGO_EXECUTABLE cargo REQUIRED)
 add_test(NAME bethutil_tex_rust_tests
          COMMAND "${CARGO_EXECUTABLE}" test --locked --manifest-path
-                 "${ROOT_DIR}/rust/btu_tex/Cargo.toml")
+                 "${ROOT_DIR}/rust/bethutil/Cargo.toml")
 set_tests_properties(
   bethutil_tex_rust_tests
   PROPERTIES
     WORKING_DIRECTORY
-    "${ROOT_DIR}/rust/btu_tex"
+    "${ROOT_DIR}/rust/bethutil"
     ENVIRONMENT
     "BETHUTIL_TEX_TEST_DATA_DIR=${CMAKE_CURRENT_BINARY_DIR};CARGO_TARGET_DIR=${CMAKE_CURRENT_BINARY_DIR}/rust-target"
 )

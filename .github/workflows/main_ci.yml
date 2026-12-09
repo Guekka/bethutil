@@ -80,7 +80,7 @@ jobs:
         run: |
           BETHUTIL_TEX_TEST_DATA_DIR="$PWD/build/tests" \
           CARGO_TARGET_DIR="$PWD/build/tests/rust-target" \
-            cargo test --locked --manifest-path rust/btu_tex/Cargo.toml
+            cargo test --locked --manifest-path rust/bethutil/Cargo.toml
 
       - name: Test
         working-directory: ${{ github.workspace }}/bethutil
@@ -96,7 +96,7 @@ jobs:
         env:
           BETHUTIL_TEX_TEST_DATA_DIR: ${{ github.workspace }}/bethutil/build/tests
           CARGO_TARGET_DIR: ${{ github.workspace }}/bethutil/build/tests/rust-target
-        run: cargo llvm-cov --locked --manifest-path rust/btu_tex/Cargo.toml --lcov --output-path build/rust-coverage.lcov
+        run: cargo llvm-cov --locked --manifest-path rust/bethutil/Cargo.toml --lcov --output-path build/rust-coverage.lcov
 
       - name: Collect code coverage
         uses: codecov/codecov-action@v7.1.1
@@ -160,7 +160,7 @@ jobs:
         env:
           BETHUTIL_TEX_TEST_DATA_DIR: ${{ github.workspace }}/bethutil/build/tests
           CARGO_TARGET_DIR: ${{ github.workspace }}/bethutil/build/tests/rust-target
-        run: cargo test --locked --manifest-path rust/btu_tex/Cargo.toml
+        run: cargo test --locked --manifest-path rust/bethutil/Cargo.toml
 
       - name: (main) Collect code coverage
         uses: codecov/codecov-action@v7.1.1
