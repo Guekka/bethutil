@@ -64,7 +64,8 @@ pub(crate) fn to_dxgi(format: Format) -> Option<DxgiFormat> {
     DxgiFormat::try_from(format).ok()
 }
 
-/// DDS formats that the texture pipeline can decode and encode.
+/// DDS formats accepted by the texture pipeline. Output encoding supports a
+/// narrower set of formats selected by the game optimization profiles.
 pub(crate) fn processable_format(format: Format) -> Option<Format> {
     use Format as F;
 

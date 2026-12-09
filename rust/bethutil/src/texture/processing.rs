@@ -139,15 +139,15 @@ fn encode_uncompressed(target: Format, rgba: &[u8]) -> Result<Vec<u8>> {
     let pixels = rgba.chunks_exact(4);
     let mut output = Vec::with_capacity(rgba.len());
     match target {
-        Format::R8_UNORM | Format::R8_SNORM => {
+        Format::R8_UNORM => {
             output.extend(pixels.map(|pixel| pixel[0]));
         }
-        Format::R8G8_UNORM | Format::R8G8_SNORM => {
+        Format::R8G8_UNORM => {
             for pixel in pixels {
                 output.extend_from_slice(&pixel[..2]);
             }
         }
-        Format::R8G8B8A8_UNORM | Format::R8G8B8A8_SNORM => {
+        Format::R8G8B8A8_UNORM => {
             output.extend_from_slice(rgba);
         }
         Format::B8G8R8A8_UNORM => {

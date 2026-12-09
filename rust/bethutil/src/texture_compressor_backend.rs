@@ -18,18 +18,8 @@ pub(crate) fn encode_texture(source: &Texture, target: Format) -> Result<Vec<u8>
         Format::BC4_UNORM => {
             encode_rgba8_texture(source, BlockFormat::Bc4, Effort::Quality, false)?
         }
-        Format::BC4_SNORM => {
-            let mut data = encode_rgba8_texture(source, BlockFormat::Bc4, Effort::Quality, false)?;
-            convert_bc45_endpoints_to_snorm(&mut data, 8);
-            data
-        }
         Format::BC5_UNORM => {
             encode_rgba8_texture(source, BlockFormat::Bc5, Effort::Quality, false)?
-        }
-        Format::BC5_SNORM => {
-            let mut data = encode_rgba8_texture(source, BlockFormat::Bc5, Effort::Quality, false)?;
-            convert_bc45_endpoints_to_snorm(&mut data, 16);
-            data
         }
         Format::BC6H_UF16 => encode_bc6h(source, BlockFormat::Bc6hUf16)?,
         Format::BC6H_SF16 => encode_bc6h(source, BlockFormat::Bc6hSf16)?,
@@ -201,17 +191,6 @@ fn plane_len(width: u32, height: u32, channels: usize) -> Result<usize> {
         .ok_or(TextureError::BadInput)
 }
 
-fn convert_bc45_endpoints_to_snorm(data: &mut [u8], block_size: usize) {
-    for block in data.chunks_exact_mut(block_size) {
-        for channel in block.chunks_exact_mut(8) {
-            for endpoint in &mut channel[..2] {
-                let normalized = f64::from(*endpoint) / 255.0 * 2.0 - 1.0;
-                *endpoint = (normalized * 127.0).round() as i8 as u8;
-            }
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -282,23 +261,4 @@ mod tests {
         assert!(alpha_error < (16 * 16 * 255 * 255) / 8);
     }
 
-    #[test]
-    fn bc4_and_bc5_snorm_preserve_negative_and_zero_channels() {
-        for (format, expected_channels) in
-            [(Format::BC4_SNORM, [0, 0]), (Format::BC5_SNORM, [0, 128])]
-        {
-            let mut texture = rgba_texture(|_, _| 255);
-            for pixel in texture.data.chunks_exact_mut(4) {
-                pixel[0] = 0;
-                pixel[1] = 128;
-            }
-            texture.convert(format).unwrap();
-            assert_eq!(texture.format, format);
-            let decoded = texture.mip_rgba8(0, 0).unwrap();
-            assert!(decoded.chunks_exact(4).all(|pixel| {
-                pixel[0].abs_diff(expected_channels[0]) <= 2
-                    && pixel[1].abs_diff(expected_channels[1]) <= 2
-            }));
-        }
-    }
 }
