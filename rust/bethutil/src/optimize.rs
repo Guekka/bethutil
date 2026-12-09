@@ -3,9 +3,9 @@ use std::path::Path;
 use crate::{
     common::{NormalizedPath, TEXTURES_PREFIX},
     dimension::{
-        compute_resize_dimension, compute_resize_dimension_ratio, is_pow2, optimal_mip_count,
-        Dimension, ResizeRatio,
+        compute_resize_dimension, compute_resize_dimension_ratio, is_pow2, Dimension, ResizeRatio,
     },
+    texture::mip_count,
     Format, FormatExt, Game, Texture, TextureError,
 };
 use dds::header::AlphaMode;
@@ -128,7 +128,7 @@ impl Settings {
                 Format::B8G8R8A8_UNORM,
             ],
             output_format: BestFormatFor {
-                uncompressed: Format::B8G8R8A8_UNORM,
+                uncompressed: Format::R8G8B8A8_UNORM,
                 uncompressed_opaque: Format::R8G8B8A8_UNORM,
                 compressed: Format::BC3_UNORM,
                 compressed_opaque: Format::BC1_UNORM,
@@ -188,7 +188,7 @@ pub fn compute_texture_steps(
         }
     }
 
-    let optimal_mips = optimal_mip_count(dim) == info.mip_levels as usize;
+    let optimal_mips = mip_count(info.width.max(info.height)) == info.mip_levels;
     result.mipmaps =
         (settings.mipmaps && !optimal_mips) || (info.mip_levels > 1 && result.resize.is_some());
     let rebuild_mips = result.resize.is_some() || result.mipmaps;

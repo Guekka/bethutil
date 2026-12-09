@@ -1,5 +1,5 @@
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Dimension {
     pub w: usize,
     pub h: usize,
@@ -12,18 +12,18 @@ pub struct ResizeRatio {
     pub min: Dimension,
 }
 
-pub fn is_pow2(value: usize) -> bool {
+pub(crate) fn is_pow2(value: usize) -> bool {
     value != 0 && value.is_power_of_two()
 }
 
-pub fn upper_pow2(value: usize) -> usize {
+fn upper_pow2(value: usize) -> usize {
     value
         .max(1)
         .checked_next_power_of_two()
         .unwrap_or(1usize << (usize::BITS - 1))
 }
 
-pub fn nearest_pow2(value: usize) -> usize {
+fn nearest_pow2(value: usize) -> usize {
     if value == 0 {
         return 0;
     }
@@ -36,53 +36,48 @@ pub fn nearest_pow2(value: usize) -> usize {
     }
 }
 
-pub fn sanitize_dimensions(
-    mut dim: Dimension,
-    ratio_threshold: u8,
-    pow2_threshold: u8,
-) -> Dimension {
+const NEAR_DIMENSION_THRESHOLD: f64 = 0.03;
+
+fn sanitize_dimensions(mut dim: Dimension) -> Dimension {
     dim.w = dim.w.max(1);
     dim.h = dim.h.max(1);
 
-    let compare_threshold = |num: usize, divisor: usize, threshold: u8| {
-        (1.0 - num as f64 / divisor as f64).abs() < f64::from(threshold) / 100.0
+    let is_near = |num: usize, divisor: usize| {
+        (1.0 - num as f64 / divisor as f64).abs() < NEAR_DIMENSION_THRESHOLD
     };
 
     if is_pow2(dim.w) && is_pow2(dim.h) {
         return dim;
     }
 
-    if compare_threshold(dim.w, dim.h, ratio_threshold) {
+    if is_near(dim.w, dim.h) {
         let nearest = nearest_pow2(dim.w.saturating_add(dim.h) / 2);
         dim.w = nearest;
         dim.h = nearest;
     }
 
     let nearest_w = nearest_pow2(dim.w);
-    if compare_threshold(dim.w, nearest_w, pow2_threshold) {
+    if is_near(dim.w, nearest_w) {
         dim.w = nearest_w;
     }
 
     let nearest_h = nearest_pow2(dim.h);
-    if compare_threshold(dim.h, nearest_h, pow2_threshold) {
+    if is_near(dim.h, nearest_h) {
         dim.h = nearest_h;
     }
     dim
 }
 
-pub fn scale_fit(number: usize, target: usize, number2: usize) -> (usize, usize) {
+fn scale_fit(number: usize, target: usize, number2: usize) -> (usize, usize) {
     let ratio = target as f64 / number as f64;
     ((number2 as f64 * ratio) as usize, target)
 }
 
 pub fn compute_resize_dimension(dim: Dimension, target: Dimension) -> Dimension {
-    let mut dim = sanitize_dimensions(dim, 3, 3);
+    let mut dim = sanitize_dimensions(dim);
 
-    if target.w == 0 || target.h == 0 {
-        return dim;
-    }
-
-    if target > dim {
+    // A total ordering does not describe image sizes. Avoid upscaling either axis.
+    if target.w == 0 || target.h == 0 || target.w > dim.w || target.h > dim.h {
         return dim;
     }
 
@@ -103,29 +98,21 @@ pub fn compute_resize_dimension(dim: Dimension, target: Dimension) -> Dimension 
     }
 
     let max_ratio = (target.w as f64 / dim.w as f64).max(target.h as f64 / dim.h as f64);
-    sanitize_dimensions(
-        Dimension {
-            w: (dim.w as f64 * max_ratio) as usize,
-            h: (dim.h as f64 * max_ratio) as usize,
-        },
-        3,
-        3,
-    )
+    sanitize_dimensions(Dimension {
+        w: (dim.w as f64 * max_ratio) as usize,
+        h: (dim.h as f64 * max_ratio) as usize,
+    })
 }
 
 pub fn compute_resize_dimension_ratio(dim: Dimension, args: ResizeRatio) -> Dimension {
     if args.ratio == 0 {
-        return sanitize_dimensions(dim, 3, 3);
+        return sanitize_dimensions(dim);
     }
     let ratio = f64::from(args.ratio);
-    let mut target = sanitize_dimensions(
-        Dimension {
-            w: (dim.w as f64 / ratio).round() as usize,
-            h: (dim.h as f64 / ratio).round() as usize,
-        },
-        3,
-        3,
-    );
+    let mut target = sanitize_dimensions(Dimension {
+        w: (dim.w as f64 / ratio).round() as usize,
+        h: (dim.h as f64 / ratio).round() as usize,
+    });
 
     if target.w < args.min.w {
         let (height, width) = scale_fit(target.w, args.min.w, target.h);
@@ -138,13 +125,8 @@ pub fn compute_resize_dimension_ratio(dim: Dimension, args: ResizeRatio) -> Dime
         target.h = height;
     }
 
-    target = sanitize_dimensions(target, 3, 3);
+    target = sanitize_dimensions(target);
     compute_resize_dimension(dim, target)
-}
-
-pub fn optimal_mip_count(dim: Dimension) -> usize {
-    let largest = dim.w.max(dim.h).max(1);
-    (usize::BITS - largest.leading_zeros()) as usize
 }
 
 #[cfg(test)]
@@ -154,15 +136,15 @@ mod tests {
     #[test]
     fn existing_resize_policy_cases_are_preserved() {
         assert_eq!(
-            sanitize_dimensions(Dimension { w: 504, h: 516 }, 3, 3),
+            sanitize_dimensions(Dimension { w: 504, h: 516 }),
             Dimension { w: 512, h: 512 }
         );
         assert_eq!(
-            sanitize_dimensions(Dimension { w: 98, h: 101 }, 3, 3),
+            sanitize_dimensions(Dimension { w: 98, h: 101 }),
             Dimension { w: 128, h: 128 }
         );
         assert_eq!(
-            sanitize_dimensions(Dimension { w: 144, h: 200 }, 3, 3),
+            sanitize_dimensions(Dimension { w: 144, h: 200 }),
             Dimension { w: 144, h: 200 }
         );
         assert_eq!(
@@ -175,7 +157,19 @@ mod tests {
             ),
             Dimension { w: 512, h: 658 }
         );
-        assert_eq!(optimal_mip_count(Dimension { w: 2048, h: 1024 }), 12);
-        assert_eq!(optimal_mip_count(Dimension { w: 0, h: 0 }), 1);
+    }
+
+    #[test]
+    fn target_does_not_upscale_either_dimension() {
+        let source = Dimension { w: 900, h: 600 };
+
+        assert_eq!(
+            compute_resize_dimension(source, Dimension { w: 800, h: 700 }),
+            source
+        );
+        assert_eq!(
+            compute_resize_dimension(source, Dimension { w: 1000, h: 500 }),
+            source
+        );
     }
 }

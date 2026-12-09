@@ -1,6 +1,6 @@
 use std::io::Cursor;
 
-use ::dds::{decode, ColorFormat, DecodeOptions, Format as DdsFormat, ImageViewMut};
+use ::dds::{decode, ColorFormat, DecodeOptions, Format as DdsFormat, ImageViewMut, Size};
 
 use super::dds::{format_data_size, texture_data_size};
 use super::{mip_count, mip_dimension, Result, Texture, TextureError};
