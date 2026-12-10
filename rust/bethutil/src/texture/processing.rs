@@ -145,7 +145,7 @@ impl Texture {
             return Ok(());
         }
         if target.is_compressed() {
-            self.data = crate::texture_compressor_backend::encode_texture(self, target)?;
+            self.data = super::texture_compressor_backend::encode_texture(self, target)?;
             self.set_format(target);
             return Ok(());
         }

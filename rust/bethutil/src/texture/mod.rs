@@ -1,4 +1,4 @@
-use crate::format::Format;
+use self::format::Format;
 use ::dds::header::{DxgiFormat, ResourceDimension};
 
 mod dds;
@@ -6,6 +6,12 @@ mod processing;
 mod resampling;
 mod resize;
 mod surface;
+mod texture_compressor_backend;
+
+pub mod dimension;
+pub mod format;
+pub mod game;
+pub mod optimize;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TextureError {

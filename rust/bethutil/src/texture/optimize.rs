@@ -3,10 +3,13 @@ use std::path::Path;
 use crate::{
     Format, FormatExt, Game, Texture, TextureError,
     common::{NormalizedPath, TEXTURES_PREFIX},
-    dimension::{
-        Dimension, ResizeRatio, compute_resize_dimension, compute_resize_dimension_ratio, is_pow2,
+    texture::{
+        dimension::{
+            Dimension, ResizeRatio, compute_resize_dimension, compute_resize_dimension_ratio,
+            is_pow2,
+        },
+        mip_count,
     },
-    texture::mip_count,
 };
 use dds::header::AlphaMode;
 
@@ -397,7 +400,7 @@ mod tests {
     use std::path::Path;
 
     use super::*;
-    use crate::{dimension::Dimension, texture::TextureInfo};
+    use crate::texture::{TextureInfo, dimension::Dimension};
 
     fn make_texture(
         width: u32,

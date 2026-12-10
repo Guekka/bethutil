@@ -1,16 +1,14 @@
+#[path = "mod.rs"]
 pub mod common;
-pub mod dimension;
-pub mod format;
-pub mod game;
-pub mod optimize;
+#[path = "../texture/mod.rs"]
 pub mod texture;
-mod texture_compressor_backend;
 
 pub use common::{MESHES_PREFIX, NormalizedPath, TEXTURES_PREFIX};
-pub use format::{Format, FormatExt};
-pub use game::Game;
-pub use optimize::{
+pub use texture::format::{Format, FormatExt};
+pub use texture::game::Game;
+pub use texture::optimize::{
     BestFormatFor, OptimizationSteps, ResizeSpec, Settings, TextureType, compute_texture_steps,
     guess_texture_type, optimize_texture,
 };
 pub use texture::{Texture, TextureError, TextureInfo, mip_count, mip_dimension};
+pub use texture::{dimension, format, game, optimize};

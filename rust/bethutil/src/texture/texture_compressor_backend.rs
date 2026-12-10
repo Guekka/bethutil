@@ -1,9 +1,7 @@
 use std::borrow::Cow;
 
-use crate::{
-    format::Format,
-    texture::{Result, Texture, TextureError, mip_dimension},
-};
+use super::format::Format;
+use super::{Result, Texture, TextureError, mip_dimension};
 use texture_compressor::{AlphaPolicy, Effort, Format as BlockFormat, ImageView, Settings};
 
 pub(crate) fn encode_texture(source: &Texture, target: Format) -> Result<Vec<u8>> {

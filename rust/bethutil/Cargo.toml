@@ -3,6 +3,9 @@ name = "bethutil"
 version = "0.1.0"
 edition = "2024"
 
+[lib]
+path = "src/common/lib.rs"
+
 [dependencies]
 dds = { version = "0.2.0", default-features = false }
 fast_image_resize = { version = "5.5", features = ["rayon"] }
@@ -14,3 +17,7 @@ texture-compressor = { version = "0.2.4", features = ["parallel"] }
 [lints.clippy]
 all = { level = "warn", priority = -1 }
 pedantic = { level = "warn", priority = -1 }
+
+[[test]]
+name = "legacy_fixtures"
+path = "tests/texture/legacy_fixtures.rs"
