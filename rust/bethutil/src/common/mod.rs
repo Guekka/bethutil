@@ -1,3 +1,3 @@
 pub mod path;
 
-pub use path::{NormalizedPath, MESHES_PREFIX, TEXTURES_PREFIX};
+pub use path::{MESHES_PREFIX, NormalizedPath, TEXTURES_PREFIX};

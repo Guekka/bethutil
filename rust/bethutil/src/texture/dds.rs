@@ -1,17 +1,17 @@
 use std::io::{Cursor, Write};
 use std::path::Path;
 
-use crate::format::{from_dxgi, processable_format, to_dxgi, Format};
+use crate::format::{Format, from_dxgi, processable_format, to_dxgi};
 use ::dds::{
+    ColorFormat, Format as DdsFormat, PixelInfo, Size,
     header::{
-        AlphaMode, DdsFlags, Dx10Header, Dx9Header, Dx9PixelFormat, DxgiFormat, FourCC, Header,
+        AlphaMode, DdsFlags, Dx9Header, Dx9PixelFormat, Dx10Header, DxgiFormat, FourCC, Header,
         MaskPixelFormat, MiscFlags, ParseOptions, PixelFormatFlags, ResourceDimension, RgbBitCount,
     },
-    ColorFormat, Format as DdsFormat, PixelInfo, Size,
 };
 
-use super::surface::{decode_subresources, SubresourceLayout};
-use super::{mip_count, mip_dimension, Result, Texture, TextureError, TextureInfo};
+use super::surface::{SubresourceLayout, decode_subresources};
+use super::{Result, Texture, TextureError, TextureInfo, mip_count, mip_dimension};
 
 impl Texture {
     /// Loads a DDS or TGA texture from `path`.

@@ -1,6 +1,6 @@
 use fast_image_resize::{
-    images::{Image, ImageRef},
     FilterType, PixelType, ResizeAlg, ResizeOptions, Resizer,
+    images::{Image, ImageRef},
 };
 use num_traits::ToPrimitive;
 use rayon::prelude::*;

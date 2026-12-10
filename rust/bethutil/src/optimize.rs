@@ -1,12 +1,12 @@
 use std::path::Path;
 
 use crate::{
+    Format, FormatExt, Game, Texture, TextureError,
     common::{NormalizedPath, TEXTURES_PREFIX},
     dimension::{
-        compute_resize_dimension, compute_resize_dimension_ratio, is_pow2, Dimension, ResizeRatio,
+        Dimension, ResizeRatio, compute_resize_dimension, compute_resize_dimension_ratio, is_pow2,
     },
     texture::mip_count,
-    Format, FormatExt, Game, Texture, TextureError,
 };
 use dds::header::AlphaMode;
 
@@ -758,13 +758,15 @@ mod tests {
         .unwrap();
         assert!(steps.add_transparent_alpha);
         optimize_texture(&mut texture, steps).unwrap();
-        assert!(texture
-            .mip_rgba8(0, 0)
-            .unwrap()
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .all(|pixel| pixel[3] == 0));
+        assert!(
+            texture
+                .mip_rgba8(0, 0)
+                .unwrap()
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .all(|pixel| pixel[3] == 0)
+        );
     }
 
     #[test]

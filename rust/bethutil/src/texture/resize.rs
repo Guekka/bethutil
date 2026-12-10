@@ -1,6 +1,6 @@
 use super::dds::texture_data_size;
 use super::resampling::TextureResizer;
-use super::{mip_count, Result, Texture, TextureError};
+use super::{Result, Texture, TextureError, mip_count};
 use crate::format::processable_format;
 use ::dds::header::ResourceDimension;
 

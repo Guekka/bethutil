@@ -2,7 +2,7 @@ use std::borrow::Cow;
 
 use crate::{
     format::Format,
-    texture::{mip_dimension, Result, Texture, TextureError},
+    texture::{Result, Texture, TextureError, mip_dimension},
 };
 use texture_compressor::{AlphaPolicy, Effort, Format as BlockFormat, ImageView, Settings};
 

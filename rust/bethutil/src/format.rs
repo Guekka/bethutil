@@ -110,7 +110,7 @@ pub(crate) fn processable_format(format: Format) -> Option<Format> {
 
 #[cfg(test)]
 mod tests {
-    use super::{from_dxgi, processable_format, Format, FormatExt};
+    use super::{Format, FormatExt, from_dxgi, processable_format};
     use ::dds::header::DxgiFormat;
 
     #[test]

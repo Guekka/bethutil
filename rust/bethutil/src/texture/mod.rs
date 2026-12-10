@@ -127,7 +127,7 @@ pub fn mse(lhs: &Texture, rhs: &Texture) -> Result<f32> {
 #[cfg(test)]
 mod tests {
     use ::dds::header::{
-        AlphaMode, Dx10Header, Dx9Header, Dx9PixelFormat, DxgiFormat, FourCC, Header,
+        AlphaMode, Dx9Header, Dx9PixelFormat, Dx10Header, DxgiFormat, FourCC, Header,
         MaskPixelFormat, MiscFlags, ParseOptions, PixelFormatFlags, RgbBitCount,
     };
     use std::io::Cursor;
@@ -227,10 +227,12 @@ mod tests {
         texture.resize(2, 2).unwrap();
 
         assert_eq!(texture.format, Format::R8_SNORM);
-        assert!(texture
-            .data
-            .iter()
-            .all(|value| i8::from_ne_bytes([*value]) == 0));
+        assert!(
+            texture
+                .data
+                .iter()
+                .all(|value| i8::from_ne_bytes([*value]) == 0)
+        );
     }
 
     #[test]
@@ -250,11 +252,13 @@ mod tests {
             assert_eq!(texture.mip_data(0, mip).unwrap().len(), expected_size);
             let decoded = texture.mip_rgba8(0, mip).unwrap();
             assert_eq!(decoded.len(), expected_size * 4);
-            assert!(decoded
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .all(|pixel| pixel[0] == value && pixel[3] == 255));
+            assert!(
+                decoded
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .all(|pixel| pixel[0] == value && pixel[3] == 255)
+            );
         }
 
         texture.convert(Format::BC4_UNORM).unwrap();
@@ -263,11 +267,13 @@ mod tests {
         assert_eq!(texture.data.len(), 256 + 32 + 4);
         for (mip, value) in [(0, 32), (1, 96), (2, 160)] {
             let decoded = texture.mip_rgba8(0, mip).unwrap();
-            assert!(decoded
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .all(|pixel| pixel[0].abs_diff(value) <= 4));
+            assert!(
+                decoded
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .all(|pixel| pixel[0].abs_diff(value) <= 4)
+            );
         }
     }
 
@@ -366,13 +372,15 @@ mod tests {
         );
         let texture = Texture::from_bytes(&dds_bytes(&header, &[0xff; 4 * 4 * 2])).unwrap();
         assert_eq!(texture.format, Format::R16_UNORM);
-        assert!(texture
-            .mip_rgba8(0, 0)
-            .unwrap()
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .all(|pixel| *pixel == [255, 255, 255, 255]));
+        assert!(
+            texture
+                .mip_rgba8(0, 0)
+                .unwrap()
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .all(|pixel| *pixel == [255, 255, 255, 255])
+        );
     }
 
     #[test]
@@ -524,13 +532,15 @@ mod tests {
             let loaded = Texture::from_bytes(&saved).unwrap();
             assert_eq!(loaded.alpha_mode, u32::from(expected_mode));
             assert!(!loaded.alpha_all_opaque().unwrap());
-            assert!(loaded
-                .mip_rgba8(0, 0)
-                .unwrap()
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .all(|pixel| pixel[3] == 0));
+            assert!(
+                loaded
+                    .mip_rgba8(0, 0)
+                    .unwrap()
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .all(|pixel| pixel[3] == 0)
+            );
 
             if format == Format::R8G8B8A8_UNORM && alpha_mode == AlphaMode::Unknown {
                 let saved_header =
@@ -606,16 +616,20 @@ mod tests {
         texture.resize(2, 2).unwrap();
 
         assert_eq!(texture.data.len(), 2 * 2 * 2 * 4);
-        assert!(texture.data[..16]
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .all(|pixel| *pixel == [255, 0, 0, 255]));
-        assert!(texture.data[16..]
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .all(|pixel| *pixel == [0, 0, 255, 255]));
+        assert!(
+            texture.data[..16]
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .all(|pixel| *pixel == [255, 0, 0, 255])
+        );
+        assert!(
+            texture.data[16..]
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .all(|pixel| *pixel == [0, 0, 255, 255])
+        );
     }
 
     #[test]

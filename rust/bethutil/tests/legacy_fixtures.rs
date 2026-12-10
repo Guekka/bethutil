@@ -4,13 +4,12 @@ use std::{
 };
 
 use bethutil::{
-    compute_texture_steps,
-    dimension::{compute_resize_dimension_ratio, Dimension, ResizeRatio},
+    Game, Texture, TextureError, compute_texture_steps,
+    dimension::{Dimension, ResizeRatio, compute_resize_dimension_ratio},
     format::Format,
     optimize::{BestFormatFor, ResizeSpec, Settings},
     optimize_texture,
     texture::mse,
-    Game, Texture, TextureError,
 };
 
 fn fixture_root() -> Option<PathBuf> {

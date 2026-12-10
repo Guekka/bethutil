@@ -1,4 +1,4 @@
-use crate::format::{processable_format, Format, FormatExt};
+use crate::format::{Format, FormatExt, processable_format};
 use ::dds::header::AlphaMode;
 
 use super::{Result, Texture, TextureError};
