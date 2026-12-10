@@ -1,3 +1,5 @@
+#![deny(unused_crate_dependencies)]
+
 #[path = "mod.rs"]
 pub mod common;
 #[path = "../texture/mod.rs"]
