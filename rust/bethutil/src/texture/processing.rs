@@ -8,6 +8,10 @@ impl Texture {
         self.srgb_dxgi_format = None;
         self.format = format;
     }
+    /// Returns whether every alpha value in the texture is fully opaque.
+    ///
+    /// # Errors
+    /// Returns an error if the format is unsupported or the texture data cannot be decoded.
     pub fn alpha_all_opaque(&self) -> Result<bool> {
         let format = processable_format(self.format).ok_or(TextureError::BadInput)?;
         if !format.has_alpha() {
@@ -18,7 +22,9 @@ impl Texture {
         }
         Ok(self
             .rgba8_surface()?
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .all(|pixel| pixel[3] == 255))
     }
 
@@ -41,7 +47,9 @@ impl Texture {
         for layer in 0..self.layers {
             if !self
                 .mip_rgba8(layer, mip)?
-                .chunks_exact(4)
+                .as_chunks::<4>()
+                .0
+                .iter()
                 .all(|pixel| pixel[3] == 255)
             {
                 return Ok(false);
@@ -50,6 +58,10 @@ impl Texture {
         Ok(true)
     }
 
+    /// Decompresses every mip level of this texture.
+    ///
+    /// # Errors
+    /// Returns an error if the format is unsupported or the texture data cannot be decoded.
     pub fn decompress(&mut self) -> Result<()> {
         let mip_levels = self.mip_levels;
         self.decompress_top_mips(mip_levels)
@@ -72,11 +84,16 @@ impl Texture {
         let surface = self.rgba8_surface_mips(mip_levels)?;
         match format {
             Format::BC4_UNORM => {
-                self.data = surface.chunks_exact(4).map(|p| p[0]).collect();
+                self.data = surface.as_chunks::<4>().0.iter().map(|p| p[0]).collect();
                 self.set_format(Format::R8_UNORM);
             }
             Format::BC5_UNORM => {
-                self.data = surface.chunks_exact(4).flat_map(|p| [p[0], p[1]]).collect();
+                self.data = surface
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .flat_map(|p| [p[0], p[1]])
+                    .collect();
                 self.set_format(Format::R8G8_UNORM);
             }
             _ => {
@@ -88,6 +105,10 @@ impl Texture {
         Ok(())
     }
 
+    /// Replaces the texture's alpha channel with transparent values.
+    ///
+    /// # Errors
+    /// Returns an error if the format has no alpha channel or the texture data cannot be decoded.
     pub fn make_transparent_alpha(&mut self) -> Result<()> {
         let format = processable_format(self.format).ok_or(TextureError::BadInput)?;
         if !format.has_alpha() {
@@ -98,7 +119,7 @@ impl Texture {
             self.set_format(Format::A8_UNORM);
         } else {
             let mut surface = self.rgba8_surface()?;
-            for pixel in surface.chunks_exact_mut(4) {
+            for pixel in surface.as_chunks_mut::<4>().0 {
                 pixel[3] = 0;
             }
             self.data = surface;
@@ -113,6 +134,10 @@ impl Texture {
         Ok(())
     }
 
+    /// Converts the texture to `target`.
+    ///
+    /// # Errors
+    /// Returns an error if either format is unsupported or the texture data cannot be converted.
     pub fn convert(&mut self, target: Format) -> Result<()> {
         let current = processable_format(self.format).ok_or(TextureError::BadInput)?;
         let target = processable_format(target).ok_or(TextureError::BadInput)?;
@@ -136,13 +161,13 @@ fn encode_uncompressed(target: Format, rgba: Vec<u8>) -> Result<Vec<u8>> {
     match target {
         Format::R8_UNORM => {
             let mut output = Vec::with_capacity(rgba.len() / 4);
-            let pixels = rgba.chunks_exact(4);
+            let pixels = rgba.as_chunks::<4>().0.iter();
             output.extend(pixels.map(|pixel| pixel[0]));
             Ok(output)
         }
         Format::R8G8_UNORM => {
             let mut output = Vec::with_capacity(rgba.len() / 2);
-            let pixels = rgba.chunks_exact(4);
+            let pixels = rgba.as_chunks::<4>().0.iter();
             for pixel in pixels {
                 output.extend_from_slice(&pixel[..2]);
             }
@@ -151,11 +176,11 @@ fn encode_uncompressed(target: Format, rgba: Vec<u8>) -> Result<Vec<u8>> {
         Format::R8G8B8A8_UNORM => Ok(rgba),
         Format::B8G8R8A8_UNORM => {
             let mut rgba = rgba;
-            for pixel in rgba.chunks_exact_mut(4) {
+            for pixel in rgba.as_chunks_mut::<4>().0 {
                 pixel.swap(0, 2);
             }
             Ok(rgba)
         }
-        _ => return Err(TextureError::BadInput),
+        _ => Err(TextureError::BadInput),
     }
 }

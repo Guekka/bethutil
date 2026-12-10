@@ -42,6 +42,7 @@ impl NormalizedPath {
     }
 
     /// Returns the normalized path text using `/` separators.
+    #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0
     }

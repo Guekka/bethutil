@@ -10,15 +10,23 @@ use ::dds::{
     ColorFormat, Format as DdsFormat, PixelInfo, Size,
 };
 
-use super::surface::decode_subresources;
+use super::surface::{decode_subresources, SubresourceLayout};
 use super::{mip_count, mip_dimension, Result, Texture, TextureError, TextureInfo};
 
 impl Texture {
+    /// Loads a DDS or TGA texture from `path`.
+    ///
+    /// # Errors
+    /// Returns an error if the file cannot be read or its texture data is invalid.
     pub fn load(path: impl AsRef<Path>) -> Result<Self> {
         let bytes = std::fs::read(path).map_err(|_| TextureError::ReadFailure)?;
         Self::from_bytes(&bytes)
     }
 
+    /// Writes this texture as a DDS file.
+    ///
+    /// # Errors
+    /// Returns an error if the DDS header is invalid or the file cannot be created or written.
     pub fn save(&self, path: impl AsRef<Path>) -> Result<()> {
         let header = self.dds_header_bytes(0)?;
         let mut file = std::fs::File::create(path).map_err(|_| TextureError::WriteFailure)?;
@@ -27,6 +35,10 @@ impl Texture {
             .map_err(|_| TextureError::WriteFailure)
     }
 
+    /// Parses DDS data or decodes TGA data from memory.
+    ///
+    /// # Errors
+    /// Returns an error if the data is malformed, unsupported, or cannot be decoded.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self> {
         if bytes.starts_with(b"DDS ") {
             return Self::from_dds(bytes);
@@ -96,11 +108,13 @@ impl Texture {
             let decoded = decode_subresources(
                 data,
                 decode_format,
-                width,
-                height,
-                depth,
-                layers,
-                mip_levels,
+                SubresourceLayout {
+                    width,
+                    height,
+                    depth,
+                    layers,
+                    mip_levels,
+                },
                 mip_levels,
                 ColorFormat::RGBA_U8,
             )
@@ -125,6 +139,10 @@ impl Texture {
         })
     }
 
+    /// Creates a zero-filled texture using `info`.
+    ///
+    /// # Errors
+    /// Returns an error if the dimensions, mip levels, array size, or format are invalid.
     pub fn create(info: TextureInfo) -> Result<Self> {
         if info.width == 0 || info.height == 0 || info.depth == 0 || info.array_size == 0 {
             return Err(TextureError::BadInput);
@@ -145,8 +163,7 @@ impl Texture {
             mip_levels,
         )
         .ok_or(TextureError::BadInput)?;
-        let mut data = Vec::new();
-        data.resize(data_size, 0);
+        let data = vec![0; data_size];
 
         Ok(Self {
             width: info.width,
@@ -163,6 +180,7 @@ impl Texture {
         })
     }
 
+    #[must_use]
     pub fn info(&self) -> TextureInfo {
         TextureInfo {
             width: self.width,
@@ -181,7 +199,7 @@ impl Texture {
     }
 
     pub(super) fn dds_header(&self) -> Result<Header> {
-        if self.is_cubemap && (self.depth != 1 || self.layers % 6 != 0) {
+        if self.is_cubemap && (self.depth != 1 || !self.layers.is_multiple_of(6)) {
             return Err(TextureError::BadInput);
         }
         let mipmap_count =
@@ -248,6 +266,10 @@ impl Texture {
         Ok(Header::Dx10(header))
     }
 
+    /// Serializes this texture as a DDS file in memory.
+    ///
+    /// # Errors
+    /// Returns an error if the texture metadata cannot be represented by a DDS header.
     pub fn to_bytes(&self) -> Result<Vec<u8>> {
         let mut bytes = self.dds_header_bytes(self.data.len())?;
         bytes.extend_from_slice(&self.data);

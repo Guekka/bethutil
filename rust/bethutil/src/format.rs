@@ -5,8 +5,8 @@ pub use ::dds::Format;
 /// Properties that `dds::Format` does not provide.
 pub trait FormatExt {
     fn has_alpha(self) -> bool;
-    fn is_compressed(self) -> bool;
-    fn is_bc6(self) -> bool;
+    fn is_compressed(&self) -> bool;
+    fn is_bc6(&self) -> bool;
 }
 
 impl FormatExt for Format {
@@ -14,11 +14,11 @@ impl FormatExt for Format {
         DxgiFormat::try_from(self).is_ok_and(DxgiFormat::has_alpha)
     }
 
-    fn is_compressed(self) -> bool {
+    fn is_compressed(&self) -> bool {
         use Format as F;
 
         matches!(
-            self,
+            *self,
             F::BC1_UNORM
                 | F::BC2_UNORM
                 | F::BC3_UNORM
@@ -46,8 +46,8 @@ impl FormatExt for Format {
         )
     }
 
-    fn is_bc6(self) -> bool {
-        matches!(self, Format::BC6H_UF16 | Format::BC6H_SF16)
+    fn is_bc6(&self) -> bool {
+        matches!(*self, Format::BC6H_UF16 | Format::BC6H_SF16)
     }
 }
 

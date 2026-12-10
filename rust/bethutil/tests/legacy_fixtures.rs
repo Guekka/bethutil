@@ -61,7 +61,9 @@ fn mip_has_transparency(texture: &Texture, mip: u32) -> bool {
         texture
             .mip_rgba8(layer, mip)
             .expect("decode fixture mip")
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .any(|pixel| pixel[3] != 255)
     })
 }
@@ -130,7 +132,10 @@ fn legacy_processing_outputs_remain_compatible() {
                 min: Dimension { w: 200, h: 200 },
             },
         );
-        texture.resize(target.w as u32, target.h as u32)
+        texture.resize(
+            u32::try_from(target.w).map_err(|_| TextureError::BadInput)?,
+            u32::try_from(target.h).map_err(|_| TextureError::BadInput)?,
+        )
     });
 
     let Some(root) = fixture_root() else {
@@ -198,7 +203,10 @@ fn rust_resize_and_mipmap_outputs_match_crunch_references() {
                 min: Dimension { w: 200, h: 200 },
             },
         );
-        texture.resize(target.w as u32, target.h as u32)
+        texture.resize(
+            u32::try_from(target.w).map_err(|_| TextureError::BadInput)?,
+            u32::try_from(target.h).map_err(|_| TextureError::BadInput)?,
+        )
     });
 }
 

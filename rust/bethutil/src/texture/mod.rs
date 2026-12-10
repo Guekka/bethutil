@@ -46,6 +46,7 @@ pub struct TextureInfo {
 }
 
 impl TextureInfo {
+    #[must_use]
     pub const fn new(width: u32, height: u32, format: Format) -> Self {
         Self {
             width,
@@ -75,14 +76,21 @@ pub struct Texture {
     srgb_dxgi_format: Option<DxgiFormat>,
 }
 
+#[must_use]
 pub fn mip_dimension(value: u32, level: u32) -> u32 {
     value.checked_shr(level).unwrap_or_default().max(1)
 }
 
+#[must_use]
 pub fn mip_count(max_dimension: u32) -> u32 {
-    u32::BITS - max_dimension.max(1).leading_zeros()
+    max_dimension.max(1).bit_width()
 }
 
+/// Computes the mean squared error between two textures.
+///
+/// # Errors
+/// Returns an error if the textures have different layouts or a mip cannot be decoded.
+#[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
 pub fn mse(lhs: &Texture, rhs: &Texture) -> Result<f32> {
     if lhs.width != rhs.width
         || lhs.height != rhs.height
@@ -94,7 +102,7 @@ pub fn mse(lhs: &Texture, rhs: &Texture) -> Result<f32> {
     }
 
     let mut total_mse = 0.0f64;
-    let subresources = (lhs.layers * lhs.mip_levels) as f64;
+    let subresources = f64::from(lhs.layers) * f64::from(lhs.mip_levels);
     for layer in 0..lhs.layers {
         for mip in 0..lhs.mip_levels {
             let left = lhs.mip_rgba8(layer, mip)?;
@@ -196,7 +204,9 @@ mod tests {
     fn rgba32f_red_max(texture: &Texture) -> f32 {
         texture
             .data
-            .chunks_exact(16)
+            .as_chunks::<16>()
+            .0
+            .iter()
             .map(|pixel| f32::from_le_bytes(pixel[..4].try_into().unwrap()))
             .fold(f32::NEG_INFINITY, f32::max)
     }
@@ -206,8 +216,8 @@ mod tests {
         let mut texture = Texture::create(TextureInfo::new(4, 4, Format::R8_SNORM)).unwrap();
         for y in 0..4 {
             for x in 0..4 {
-                texture.data[(y * 4 + x) as usize] = if (x + y) % 2 == 0 {
-                    (-127i8) as u8
+                texture.data[y * 4 + x] = if (x + y).is_multiple_of(2) {
+                    (-127i8).to_ne_bytes()[0]
                 } else {
                     127
                 };
@@ -217,7 +227,10 @@ mod tests {
         texture.resize(2, 2).unwrap();
 
         assert_eq!(texture.format, Format::R8_SNORM);
-        assert!(texture.data.iter().all(|value| *value as i8 == 0));
+        assert!(texture
+            .data
+            .iter()
+            .all(|value| i8::from_ne_bytes([*value]) == 0));
     }
 
     #[test]
@@ -238,7 +251,9 @@ mod tests {
             let decoded = texture.mip_rgba8(0, mip).unwrap();
             assert_eq!(decoded.len(), expected_size * 4);
             assert!(decoded
-                .chunks_exact(4)
+                .as_chunks::<4>()
+                .0
+                .iter()
                 .all(|pixel| pixel[0] == value && pixel[3] == 255));
         }
 
@@ -249,7 +264,9 @@ mod tests {
         for (mip, value) in [(0, 32), (1, 96), (2, 160)] {
             let decoded = texture.mip_rgba8(0, mip).unwrap();
             assert!(decoded
-                .chunks_exact(4)
+                .as_chunks::<4>()
+                .0
+                .iter()
                 .all(|pixel| pixel[0].abs_diff(value) <= 4));
         }
     }
@@ -328,7 +345,7 @@ mod tests {
     fn legacy_luminance_r8_dds_roundtrips() {
         let mut texture = Texture::create(TextureInfo::new(8, 8, Format::R8_UNORM)).unwrap();
         for (index, pixel) in texture.data.iter_mut().enumerate() {
-            *pixel = index as u8;
+            *pixel = u8::try_from(index).expect("texture has 64 pixels");
         }
 
         let saved = texture.to_bytes().unwrap();
@@ -352,19 +369,21 @@ mod tests {
         assert!(texture
             .mip_rgba8(0, 0)
             .unwrap()
-            .chunks_exact(4)
-            .all(|pixel| pixel == [255, 255, 255, 255]));
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .all(|pixel| *pixel == [255, 255, 255, 255]));
     }
 
     #[test]
     fn legacy_rgb24_is_normalized_to_rgba8() {
         for (masks, expected) in [
             (
-                [0xff00_00, 0x00ff_00, 0x0000_ff, 0],
+                [0x00ff_0000, 0x0000_ff00, 0x0000_00ff, 0],
                 [0x30, 0x20, 0x10, 0xff],
             ),
             (
-                [0x0000_ff, 0x00ff_00, 0xff00_00, 0],
+                [0x0000_00ff, 0x0000_ff00, 0x00ff_0000, 0],
                 [0x10, 0x20, 0x30, 0xff],
             ),
         ] {
@@ -385,7 +404,7 @@ mod tests {
             RgbBitCount::Count16,
             [0x00ff, 0, 0, 0xff00],
         );
-        let payload = (0..4 * 4 * 2).map(|value| value as u8).collect::<Vec<_>>();
+        let payload = (0_u8..(4 * 4 * 2)).collect::<Vec<_>>();
         let original = dds_bytes(&header, &payload);
         let texture = Texture::from_bytes(&original).unwrap();
         assert_eq!(texture.format, Format::R8G8_UNORM);
@@ -395,7 +414,7 @@ mod tests {
     #[test]
     fn unsupported_dxgi_surface_is_rejected() {
         let header = Header::Dx10(Dx10Header::new_image(4, 4, DxgiFormat::R8G8B8A8_UINT));
-        let payload = (0..4 * 4 * 4).map(|value| value as u8).collect::<Vec<_>>();
+        let payload = (0_u8..(4 * 4 * 4)).collect::<Vec<_>>();
         let original = dds_bytes(&header, &payload);
         assert_eq!(
             Texture::from_bytes(&original).unwrap_err(),
@@ -508,7 +527,9 @@ mod tests {
             assert!(loaded
                 .mip_rgba8(0, 0)
                 .unwrap()
-                .chunks_exact(4)
+                .as_chunks::<4>()
+                .0
+                .iter()
                 .all(|pixel| pixel[3] == 0));
 
             if format == Format::R8G8B8A8_UNORM && alpha_mode == AlphaMode::Unknown {
@@ -543,7 +564,9 @@ mod tests {
         texture.convert(Format::BC7_UNORM).unwrap();
         let decoded = texture.mip_rgba8(0, 0).unwrap();
         let max_red_error = decoded
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .map(|pixel| pixel[0].abs_diff(128))
             .max()
             .unwrap();
@@ -573,10 +596,10 @@ mod tests {
             ..TextureInfo::new(4, 4, Format::R8G8B8A8_UNORM)
         })
         .unwrap();
-        for pixel in texture.data[..64].chunks_exact_mut(4) {
+        for pixel in texture.data[..64].as_chunks_mut::<4>().0.iter_mut() {
             pixel.copy_from_slice(&[255, 0, 0, 255]);
         }
-        for pixel in texture.data[64..].chunks_exact_mut(4) {
+        for pixel in texture.data[64..].as_chunks_mut::<4>().0.iter_mut() {
             pixel.copy_from_slice(&[0, 0, 255, 255]);
         }
 
@@ -584,11 +607,15 @@ mod tests {
 
         assert_eq!(texture.data.len(), 2 * 2 * 2 * 4);
         assert!(texture.data[..16]
-            .chunks_exact(4)
-            .all(|pixel| pixel == [255, 0, 0, 255]));
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .all(|pixel| *pixel == [255, 0, 0, 255]));
         assert!(texture.data[16..]
-            .chunks_exact(4)
-            .all(|pixel| pixel == [0, 0, 255, 255]));
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .all(|pixel| *pixel == [0, 0, 255, 255]));
     }
 
     #[test]

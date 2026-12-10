@@ -38,6 +38,8 @@ fn nearest_pow2(value: usize) -> usize {
 
 const NEAR_DIMENSION_THRESHOLD: f64 = 0.03;
 
+// Dimension ratios intentionally use floating-point approximation.
+#[allow(clippy::cast_precision_loss)]
 fn sanitize_dimensions(mut dim: Dimension) -> Dimension {
     dim.w = dim.w.max(1);
     dim.h = dim.h.max(1);
@@ -68,11 +70,26 @@ fn sanitize_dimensions(mut dim: Dimension) -> Dimension {
     dim
 }
 
+// These calculations use positive image dimensions and intentionally truncate
+// the floating-point result to preserve the existing resize policy.
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss
+)]
 fn scale_fit(number: usize, target: usize, number2: usize) -> (usize, usize) {
     let ratio = target as f64 / number as f64;
     ((number2 as f64 * ratio) as usize, target)
 }
 
+// Dimensions are positive here; the floating-point resize calculation
+// intentionally truncates its result before sanitizing it.
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss
+)]
+#[must_use]
 pub fn compute_resize_dimension(dim: Dimension, target: Dimension) -> Dimension {
     let mut dim = sanitize_dimensions(dim);
 
@@ -104,6 +121,14 @@ pub fn compute_resize_dimension(dim: Dimension, target: Dimension) -> Dimension 
     })
 }
 
+// Dimensions are positive here; the floating-point resize calculation
+// intentionally rounds before sanitizing its result.
+#[allow(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    clippy::cast_sign_loss
+)]
+#[must_use]
 pub fn compute_resize_dimension_ratio(dim: Dimension, args: ResizeRatio) -> Dimension {
     if args.ratio == 0 {
         return sanitize_dimensions(dim);

@@ -2,6 +2,7 @@ use fast_image_resize::{
     images::{Image, ImageRef},
     FilterType, PixelType, ResizeAlg, ResizeOptions, Resizer,
 };
+use num_traits::ToPrimitive;
 use rayon::prelude::*;
 
 use super::{Result, Texture, TextureError};
@@ -95,16 +96,14 @@ impl TextureResizer {
         let exact_2x_downsize = u64::from(source_width) == u64::from(target_width) * 2
             && u64::from(source_height) == u64::from(target_height) * 2;
         let pixel_type = match self.encoding {
-            PixelEncoding::Snorm8 { channels } => {
-                return resize_snorm_into(
+            PixelEncoding::Snorm8 { .. } => {
+                return self.resize_snorm_into(
                     source_width,
                     source_height,
                     target_width,
                     target_height,
                     source_data,
                     target_data,
-                    channels,
-                    &mut self.resizer,
                 );
             }
             PixelEncoding::Unorm8 {
@@ -140,63 +139,72 @@ impl TextureResizer {
             .map_err(|_| TextureError::BadInput)?;
         Ok(())
     }
-}
 
-fn resize_snorm_into(
-    source_width: u32,
-    source_height: u32,
-    target_width: u32,
-    target_height: u32,
-    source_data: &[u8],
-    target_data: &mut [u8],
-    channels: usize,
-    resizer: &mut Resizer,
-) -> Result<()> {
-    let pixel_type = match channels {
-        1 => PixelType::F32,
-        2 => PixelType::F32x2,
-        4 => PixelType::F32x4,
-        _ => return Err(TextureError::BadInput),
-    };
-    let float_source_len = source_data
-        .len()
-        .checked_mul(4)
-        .ok_or(TextureError::BadInput)?;
-    let float_target_len = target_data
-        .len()
-        .checked_mul(4)
-        .ok_or(TextureError::BadInput)?;
-    let mut float_source = Vec::new();
-    float_source
-        .try_reserve_exact(float_source_len)
-        .map_err(|_| TextureError::MemoryAllocation)?;
-    for &byte in source_data {
-        let value = f32::from((byte as i8).max(-127)) / 127.0;
-        float_source.extend_from_slice(&value.to_ne_bytes());
-    }
-    let mut float_target = Vec::new();
-    float_target
-        .try_reserve_exact(float_target_len)
-        .map_err(|_| TextureError::MemoryAllocation)?;
-    float_target.resize(float_target_len, 0);
+    fn resize_snorm_into(
+        &mut self,
+        source_width: u32,
+        source_height: u32,
+        target_width: u32,
+        target_height: u32,
+        source_data: &[u8],
+        target_data: &mut [u8],
+    ) -> Result<()> {
+        let PixelEncoding::Snorm8 { channels } = self.encoding else {
+            return Err(TextureError::BadInput);
+        };
+        let pixel_type = match channels {
+            1 => PixelType::F32,
+            2 => PixelType::F32x2,
+            4 => PixelType::F32x4,
+            _ => return Err(TextureError::BadInput),
+        };
+        let float_source_len = source_data
+            .len()
+            .checked_mul(4)
+            .ok_or(TextureError::BadInput)?;
+        let float_target_len = target_data
+            .len()
+            .checked_mul(4)
+            .ok_or(TextureError::BadInput)?;
+        let mut float_source = Vec::new();
+        float_source
+            .try_reserve_exact(float_source_len)
+            .map_err(|_| TextureError::MemoryAllocation)?;
+        for &byte in source_data {
+            let value = f32::from(i8::from_ne_bytes([byte]).max(-127)) / 127.0;
+            float_source.extend_from_slice(&value.to_ne_bytes());
+        }
+        let mut float_target = Vec::new();
+        float_target
+            .try_reserve_exact(float_target_len)
+            .map_err(|_| TextureError::MemoryAllocation)?;
+        float_target.resize(float_target_len, 0);
 
-    let source = ImageRef::new(source_width, source_height, &float_source, pixel_type)
-        .map_err(|_| TextureError::BadInput)?;
-    let mut target =
-        Image::from_slice_u8(target_width, target_height, &mut float_target, pixel_type)
+        let source = ImageRef::new(source_width, source_height, &float_source, pixel_type)
             .map_err(|_| TextureError::BadInput)?;
-    let options = ResizeOptions::new()
-        .resize_alg(ResizeAlg::Convolution(FilterType::Box))
-        .use_alpha(false);
-    resizer
-        .resize(&source, &mut target, &options)
-        .map_err(|_| TextureError::BadInput)?;
+        let mut target =
+            Image::from_slice_u8(target_width, target_height, &mut float_target, pixel_type)
+                .map_err(|_| TextureError::BadInput)?;
+        let options = ResizeOptions::new()
+            .resize_alg(ResizeAlg::Convolution(FilterType::Box))
+            .use_alpha(false);
+        self.resizer
+            .resize(&source, &mut target, &options)
+            .map_err(|_| TextureError::BadInput)?;
 
-    for (target, bytes) in target_data.iter_mut().zip(float_target.chunks_exact(4)) {
-        let value = f32::from_ne_bytes(bytes.try_into().map_err(|_| TextureError::BadInput)?);
-        *target = (value.clamp(-1.0, 1.0) * 127.0).round() as i8 as u8;
+        for (target, bytes) in target_data
+            .iter_mut()
+            .zip(float_target.as_chunks::<4>().0.iter())
+        {
+            let value = f32::from_ne_bytes(*bytes);
+            let value = (value.clamp(-1.0, 1.0) * 127.0)
+                .round()
+                .to_i8()
+                .ok_or(TextureError::BadInput)?;
+            *target = value.to_ne_bytes()[0];
+        }
+        Ok(())
     }
-    Ok(())
 }
 
 fn resize_box_2x_into(
@@ -238,11 +246,12 @@ fn resize_box_2x_into(
                 let source_x = x * channels * 2;
                 let target_x = x * channels;
                 for channel in 0..channels {
-                    let sum = source_data[top + source_x + channel] as u16
-                        + source_data[top + source_x + channels + channel] as u16
-                        + source_data[bottom + source_x + channel] as u16
-                        + source_data[bottom + source_x + channels + channel] as u16;
-                    target_row[target_x + channel] = ((sum + 2) / 4) as u8;
+                    let sum = u16::from(source_data[top + source_x + channel])
+                        + u16::from(source_data[top + source_x + channels + channel])
+                        + u16::from(source_data[bottom + source_x + channel])
+                        + u16::from(source_data[bottom + source_x + channels + channel]);
+                    target_row[target_x + channel] = u8::try_from((sum + 2) / 4)
+                        .expect("the average of four bytes fits in a byte");
                 }
             }
         }
@@ -257,7 +266,7 @@ fn resize_box_2x_into(
         target_data
             .par_chunks_mut(chunk_size)
             .enumerate()
-            .for_each(&process_chunk);
+            .for_each(process_chunk);
     }
     Ok(())
 }

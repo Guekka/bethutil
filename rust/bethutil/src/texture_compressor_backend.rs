@@ -93,7 +93,7 @@ fn encode_rgba8_plane(
     let image =
         ImageView::rgba8(rgba, width, height, stride).map_err(|_| TextureError::BadInput)?;
     let mut settings = Settings::new(format, effort);
-    if bc1_punch_through && rgba.chunks_exact(4).any(|pixel| pixel[3] < 255) {
+    if bc1_punch_through && rgba.as_chunks::<4>().0.iter().any(|pixel| pixel[3] < 255) {
         settings = settings.with_alpha(AlphaPolicy::PunchThrough { threshold: 128 });
     }
     texture_compressor::encode_into_parallel(image, &settings, output)
@@ -118,9 +118,9 @@ mod tests {
             for x in 0..texture.width {
                 let offset = ((y * texture.width + x) * 4) as usize;
                 texture.data[offset..offset + 4].copy_from_slice(&[
-                    (x * 17) as u8,
-                    (y * 17) as u8,
-                    ((x + y) * 8) as u8,
+                    u8::try_from(x * 17).expect("test x coordinate is below 16"),
+                    u8::try_from(y * 17).expect("test y coordinate is below 16"),
+                    u8::try_from((x + y) * 8).expect("test coordinates are below 16"),
                     alpha(x, y),
                 ]);
             }
@@ -134,10 +134,11 @@ mod tests {
         texture.convert(Format::BC1_UNORM).unwrap();
         let decoded = texture.mip_rgba8(0, 0).unwrap();
 
-        for (index, pixel) in decoded.chunks_exact(4).enumerate() {
-            let x = index as u32 % texture.width;
-            let y = index as u32 / texture.width;
-            assert_eq!(pixel[3], if (x + y) % 2 == 0 { 0 } else { 255 });
+        for (index, pixel) in decoded.as_chunks::<4>().0.iter().enumerate() {
+            let index = u32::try_from(index).expect("test texture has 256 pixels");
+            let x = index % texture.width;
+            let y = index / texture.width;
+            assert_eq!(pixel[3], if (x + y).is_multiple_of(2) { 0 } else { 255 });
         }
     }
 
@@ -148,8 +149,10 @@ mod tests {
         texture.convert(Format::BC3_UNORM).unwrap();
         let decoded = texture.mip_rgba8(0, 0).unwrap();
         let alpha_error = source
-            .chunks_exact(4)
-            .zip(decoded.chunks_exact(4))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(decoded.as_chunks::<4>().0.iter())
             .map(|(source, output)| {
                 let delta = i32::from(source[3]) - i32::from(output[3]);
                 delta * delta

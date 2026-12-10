@@ -126,7 +126,6 @@ dependencies = [
  "dds",
  "fast_image_resize",
  "image",
- "libc",
  "num-traits",
  "rayon",
  "texture-compressor",

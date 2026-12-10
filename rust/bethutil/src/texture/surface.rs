@@ -18,11 +18,13 @@ impl Texture {
         decode_subresources(
             &self.data,
             processable_format(self.format).ok_or(TextureError::BadInput)?,
-            self.width,
-            self.height,
-            self.depth,
-            self.layers,
-            self.mip_levels,
+            SubresourceLayout {
+                width: self.width,
+                height: self.height,
+                depth: self.depth,
+                layers: self.layers,
+                mip_levels: self.mip_levels,
+            },
             mip_levels,
             ColorFormat::RGBA_U8,
         )
@@ -35,17 +37,23 @@ impl Texture {
         let data = decode_subresources(
             &self.data,
             processable_format(self.format).ok_or(TextureError::BadInput)?,
-            self.width,
-            self.height,
-            self.depth,
-            self.layers,
-            self.mip_levels,
+            SubresourceLayout {
+                width: self.width,
+                height: self.height,
+                depth: self.depth,
+                layers: self.layers,
+                mip_levels: self.mip_levels,
+            },
             mip_levels,
             ColorFormat::RGBA_F32,
         )?;
         Ok(data)
     }
 
+    /// Returns the encoded bytes for `mip` in `layer`.
+    ///
+    /// # Errors
+    /// Returns an error if the layer, mip level, texture format, or backing data is invalid.
     pub fn mip_data(&self, layer: u32, mip: u32) -> Result<&[u8]> {
         if layer >= self.layers || mip >= self.mip_levels {
             return Err(TextureError::BadInput);
@@ -84,6 +92,10 @@ impl Texture {
             .ok_or(TextureError::BadInput)
     }
 
+    /// Decodes `mip` in `layer` to RGBA8 pixels.
+    ///
+    /// # Errors
+    /// Returns an error if the layer, mip level, texture format, or backing data is invalid.
     pub fn mip_rgba8(&self, layer: u32, mip: u32) -> Result<Vec<u8>> {
         if layer >= self.layers || mip >= self.mip_levels {
             return Err(TextureError::BadInput);
@@ -93,28 +105,42 @@ impl Texture {
         decode_subresources(
             self.mip_data(layer, mip)?,
             processable_format(self.format).ok_or(TextureError::BadInput)?,
-            width,
-            height,
-            mip_dimension(self.depth, mip),
-            1,
-            1,
+            SubresourceLayout {
+                width,
+                height,
+                depth: mip_dimension(self.depth, mip),
+                layers: 1,
+                mip_levels: 1,
+            },
             1,
             ColorFormat::RGBA_U8,
         )
     }
 }
 
+#[derive(Clone, Copy)]
+pub(super) struct SubresourceLayout {
+    pub(super) width: u32,
+    pub(super) height: u32,
+    pub(super) depth: u32,
+    pub(super) layers: u32,
+    pub(super) mip_levels: u32,
+}
+
 pub(super) fn decode_subresources(
     data: &[u8],
     format: DdsFormat,
-    width: u32,
-    height: u32,
-    depth: u32,
-    layers: u32,
-    source_mips: u32,
+    layout: SubresourceLayout,
     output_mips: u32,
     output_format: ColorFormat,
 ) -> Result<Vec<u8>> {
+    let SubresourceLayout {
+        width,
+        height,
+        depth,
+        layers,
+        mip_levels: source_mips,
+    } = layout;
     if width == 0
         || height == 0
         || depth == 0

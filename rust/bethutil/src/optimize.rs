@@ -33,6 +33,7 @@ pub struct BestFormatFor {
 }
 
 /// Infers a Bethesda texture role from a `.dds` filename suffix.
+#[must_use]
 pub fn guess_texture_type(path: &Path) -> Option<TextureType> {
     let filename = path.file_name()?.to_string_lossy();
     let extension = path.extension()?.to_string_lossy();
@@ -113,6 +114,7 @@ pub struct OptimizationSteps {
 }
 
 impl Settings {
+    #[must_use]
     pub fn for_game(game: Game) -> Self {
         let is_modern_game = game.uses_modern_texture_formats();
         let mut settings = Self {
@@ -154,6 +156,10 @@ impl Settings {
     }
 }
 
+/// Determines the operations needed to optimize a texture for `settings`.
+///
+/// # Errors
+/// Returns an error if inspecting the texture's alpha data fails.
 pub fn compute_texture_steps(
     texture: &Texture,
     path: &Path,
@@ -182,10 +188,8 @@ pub fn compute_texture_steps(
         w: info.width as usize,
         h: info.height as usize,
     };
-    if let Some(target) = target_dimensions(dim, &settings.resize) {
-        if target != dim {
-            result.resize = Some(target);
-        }
+    if let Some(target) = target_dimensions(dim, &settings.resize).filter(|target| *target != dim) {
+        result.resize = Some(target);
     }
 
     let optimal_mips = mip_count(info.width.max(info.height).max(info.depth)) == info.mip_levels;
@@ -219,6 +223,10 @@ pub fn compute_texture_steps(
     Ok(result)
 }
 
+/// Applies the requested optimization steps to `texture`.
+///
+/// # Errors
+/// Returns an error if the requested dimensions, format, or texture data are invalid.
 pub fn optimize_texture(
     texture: &mut Texture,
     steps: OptimizationSteps,
@@ -236,10 +244,9 @@ pub fn optimize_texture(
     let should_convert = steps.convert || must_decompress || !steps.best_format.has_alpha();
 
     if let Some(resize) = steps.resize {
-        if resize.w > u32::MAX as usize || resize.h > u32::MAX as usize {
-            return Err(TextureError::BadInput);
-        }
-        texture.resize(resize.w as u32, resize.h as u32)?;
+        let width = u32::try_from(resize.w).map_err(|_| TextureError::BadInput)?;
+        let height = u32::try_from(resize.h).map_err(|_| TextureError::BadInput)?;
+        texture.resize(width, height)?;
     }
     if steps.add_transparent_alpha {
         texture.make_transparent_alpha()?;
@@ -506,7 +513,7 @@ mod tests {
     fn discarded_mips_do_not_affect_alpha_format_selection() {
         let mut texture = make_texture(8, 8, Format::R8G8B8A8_UNORM, 1, 2);
         texture.data.fill(255);
-        for pixel in texture.data[8 * 8 * 4..].chunks_exact_mut(4) {
+        for pixel in texture.data[8 * 8 * 4..].as_chunks_mut::<4>().0.iter_mut() {
             pixel[3] = 0;
         }
         let mut settings = bare_settings();
@@ -547,7 +554,7 @@ mod tests {
         let settings = Settings::for_game(Game::Sse);
 
         let mut normal = make_texture(8, 8, Format::R8G8B8A8_UNORM, 1, 1);
-        for pixel in normal.data.chunks_exact_mut(4) {
+        for pixel in normal.data.as_chunks_mut::<4>().0.iter_mut() {
             pixel[3] = 255;
         }
         let normal_steps =
@@ -581,12 +588,12 @@ mod tests {
     #[test]
     fn no_op_optimization_preserves_compressed_blocks() {
         let mut texture = make_texture(32, 32, Format::R8G8B8A8_UNORM, 1, 1);
-        for (index, pixel) in texture.data.chunks_exact_mut(4).enumerate() {
+        for (index, pixel) in texture.data.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             pixel.copy_from_slice(
                 [
-                    (index % 251) as u8,
-                    ((index / 3) % 251) as u8,
-                    ((index / 7) % 251) as u8,
+                    u8::try_from(index % 251).expect("value is below 251"),
+                    u8::try_from((index / 3) % 251).expect("value is below 251"),
+                    u8::try_from((index / 7) % 251).expect("value is below 251"),
                     255,
                 ]
                 .as_slice(),
@@ -611,11 +618,11 @@ mod tests {
     #[test]
     fn full_optimize_pipeline_resizes_mipmaps_and_compresses() {
         let mut texture = make_texture(512, 512, Format::R8G8B8A8_UNORM, 1, 1);
-        for (index, pixel) in texture.data.chunks_exact_mut(4).enumerate() {
+        for (index, pixel) in texture.data.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             pixel.copy_from_slice(&[
-                (index % 251) as u8,
-                ((index / 3) % 251) as u8,
-                ((index / 7) % 251) as u8,
+                u8::try_from(index % 251).expect("value is below 251"),
+                u8::try_from((index / 3) % 251).expect("value is below 251"),
+                u8::try_from((index / 7) % 251).expect("value is below 251"),
                 255,
             ]);
         }
@@ -754,7 +761,9 @@ mod tests {
         assert!(texture
             .mip_rgba8(0, 0)
             .unwrap()
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .all(|pixel| pixel[3] == 0));
     }
 

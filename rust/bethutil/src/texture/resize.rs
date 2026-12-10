@@ -5,6 +5,10 @@ use crate::format::processable_format;
 use ::dds::header::ResourceDimension;
 
 impl Texture {
+    /// Resizes the base mip level to the requested dimensions.
+    ///
+    /// # Errors
+    /// Returns an error if dimensions are zero, texture data is invalid, or the resized data cannot be allocated.
     pub fn resize(&mut self, width: u32, height: u32) -> Result<()> {
         if width == 0 || height == 0 || self.depth == 0 {
             return Err(TextureError::BadInput);
@@ -26,7 +30,8 @@ impl Texture {
         data.resize(output_size, 0);
         let source_plane_size = self.mip_data(0, 0)?.len() / self.depth as usize;
         for (layer, target_volume) in data.chunks_exact_mut(target_volume_size).enumerate() {
-            let source = self.mip_data(layer as u32, 0)?;
+            let layer = u32::try_from(layer).map_err(|_| TextureError::BadInput)?;
+            let source = self.mip_data(layer, 0)?;
             for (source_plane, target_plane) in source
                 .chunks_exact(source_plane_size)
                 .zip(target_volume.chunks_exact_mut(target_layer_size))
@@ -52,6 +57,10 @@ impl Texture {
         Ok(())
     }
 
+    /// Generates a complete mip chain for the texture's base level.
+    ///
+    /// # Errors
+    /// Returns an error if the texture format is unsupported or its mip data cannot be allocated or resized.
     pub fn generate_mipmaps(&mut self) -> Result<()> {
         if self.depth != 1 {
             return Err(TextureError::BadInput);
@@ -88,11 +97,10 @@ impl Texture {
             data.extend_from_slice(base_mip);
             let mut source_size = mip_sizes[0];
 
-            for level in 1..mip_levels as usize {
+            for target_size in mip_sizes.iter().copied().skip(1) {
                 let next_width = (width / 2).max(1);
                 let next_height = (height / 2).max(1);
                 let target_offset = data.len();
-                let target_size = mip_sizes[level];
                 let target_end = target_offset
                     .checked_add(target_size)
                     .ok_or(TextureError::BadInput)?;
