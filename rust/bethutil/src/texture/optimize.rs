@@ -117,6 +117,7 @@ pub struct OptimizationSteps {
 }
 
 impl Settings {
+    /// Creates texture optimization settings for `game`.
     #[must_use]
     pub fn for_game(game: Game) -> Self {
         let is_modern_game = game.uses_modern_texture_formats();

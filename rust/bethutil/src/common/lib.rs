@@ -5,7 +5,7 @@ pub mod common;
 #[path = "../texture/mod.rs"]
 pub mod texture;
 
-pub use common::{MESHES_PREFIX, NormalizedPath, TEXTURES_PREFIX};
+pub use common::{NormalizedPath, TEXTURES_PREFIX};
 pub use texture::format::{Format, FormatExt};
 pub use texture::game::Game;
 pub use texture::optimize::{

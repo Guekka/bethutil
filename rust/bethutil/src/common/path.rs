@@ -1,7 +1,5 @@
 use std::{fmt, path::Path};
 
-/// Root prefix used by mesh asset paths.
-pub const MESHES_PREFIX: &str = "meshes/";
 /// Root prefix used by texture asset paths.
 pub const TEXTURES_PREFIX: &str = "textures/";
 

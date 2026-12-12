@@ -13,10 +13,8 @@ pub mod format;
 pub mod game;
 pub mod optimize;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TextureError {
-    #[default]
-    Unknown,
     BadInput,
     MemoryAllocation,
     WriteFailure,
@@ -28,7 +26,6 @@ pub type Result<T> = std::result::Result<T, TextureError>;
 impl std::fmt::Display for TextureError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.write_str(match self {
-            Self::Unknown => "unknown texture error",
             Self::BadInput => "unsupported or invalid texture data",
             Self::MemoryAllocation => "texture memory allocation failed",
             Self::WriteFailure => "texture write failed",
