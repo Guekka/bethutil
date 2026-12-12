@@ -10,9 +10,7 @@
       "name": "vcpkg-cmake-config",
       "host": true
     },
-    "bc7enc",
     "bshoshany-thread-pool",
-    "directxtex",
     "flux",
     "mpsc-channel",
     "nifly",
@@ -20,8 +18,7 @@
     "reproc",
     "utf8h",
     "rsm-bsa",
-    "tl-expected",
-    "crunch2"
+    "tl-expected"
   ],
   "features": {
     "tests": {

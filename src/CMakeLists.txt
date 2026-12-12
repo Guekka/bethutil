@@ -26,19 +26,7 @@ set(HEADER_FILES
     "${INCLUDE_DIR}/btu/nif/detail/common.hpp"
     "${INCLUDE_DIR}/btu/nif/functions.hpp"
     "${INCLUDE_DIR}/btu/nif/mesh.hpp"
-    "${INCLUDE_DIR}/btu/nif/optimize.hpp"
-    "${INCLUDE_DIR}/btu/tex/error_code.hpp"
-    "${INCLUDE_DIR}/btu/tex/compression_device.hpp"
-    "${INCLUDE_DIR}/btu/tex/dimension.hpp"
-    "${INCLUDE_DIR}/btu/tex/dxtex.hpp"
-    "${INCLUDE_DIR}/btu/tex/formats.hpp"
-    "${INCLUDE_DIR}/btu/tex/functions.hpp"
-    "${INCLUDE_DIR}/btu/tex/optimize.hpp"
-    "${INCLUDE_DIR}/btu/tex/texture.hpp"
-    "${INCLUDE_DIR}/btu/tex/crunch_texture.hpp"
-    "${INCLUDE_DIR}/btu/tex/crunch_functions.hpp"
-    "${INCLUDE_DIR}/btu/tex/detail/common.hpp"
-    "${INCLUDE_DIR}/btu/tex/detail/formats_string.hpp")
+    "${INCLUDE_DIR}/btu/nif/optimize.hpp")
 
 set(SOURCE_DIR "${ROOT_DIR}/src")
 set(SOURCE_FILES
@@ -54,16 +42,7 @@ set(SOURCE_FILES
     "${SOURCE_DIR}/modmanager/mod_manager.cpp"
     "${SOURCE_DIR}/nif/functions.cpp"
     "${SOURCE_DIR}/nif/mesh.cpp"
-    "${SOURCE_DIR}/nif/optimize.cpp"
-    "${SOURCE_DIR}/tex/compression_device.cpp"
-    "${SOURCE_DIR}/tex/formats.cpp"
-    "${SOURCE_DIR}/tex/functions.cpp"
-    "${SOURCE_DIR}/tex/functions_compress_bc7.cpp"
-    "${SOURCE_DIR}/tex/optimize.cpp"
-    "${SOURCE_DIR}/tex/texture.cpp"
-    "${SOURCE_DIR}/tex/crunch_texture.cpp"
-    "${SOURCE_DIR}/tex/crunch_functions.cpp"
-    "${SOURCE_DIR}/tex/error_code.cpp")
+    "${SOURCE_DIR}/nif/optimize.cpp")
 
 source_group(TREE "${ROOT_DIR}" FILES ${HEADER_FILES} ${SOURCE_FILES})
 
@@ -91,11 +70,10 @@ target_link_libraries("${PROJECT_NAME}" PRIVATE tl::expected)
 find_package(nifly CONFIG REQUIRED)
 target_link_libraries("${PROJECT_NAME}" PRIVATE nifly)
 
-find_package(directxtex CONFIG REQUIRED)
-target_link_libraries("${PROJECT_NAME}" PUBLIC Microsoft::DirectXTex)
+include(GNUInstallDirs)
 
-find_package(bc7enc CONFIG REQUIRED)
-target_link_libraries("${PROJECT_NAME}" PRIVATE bc7enc::bc7enc)
+find_package(Threads REQUIRED)
+target_link_libraries("${PROJECT_NAME}" PRIVATE Threads::Threads)
 
 find_path(BSHOSHANY_THREAD_POOL_INCLUDE_DIRS "BS_thread_pool.hpp")
 target_include_directories("${PROJECT_NAME}"
@@ -109,9 +87,6 @@ target_link_libraries("${PROJECT_NAME}" PRIVATE nlohmann_json::nlohmann_json)
 
 find_package(reproc++ CONFIG REQUIRED)
 target_link_libraries("${PROJECT_NAME}" PRIVATE reproc++)
-
-find_package(crunch2 CONFIG REQUIRED)
-target_link_libraries("${PROJECT_NAME}" PRIVATE crunch::crunch2)
 
 set_target_properties("${PROJECT_NAME}" PROPERTIES DEBUG_POSTFIX "d")
 set_target_properties("${PROJECT_NAME}" PROPERTIES LINKER_LANGUAGE CXX)
@@ -142,7 +117,6 @@ target_include_directories(
           "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>")
 
 include(CMakePackageConfigHelpers)
-include(GNUInstallDirs)
 
 install(TARGETS "${PROJECT_NAME}" EXPORT "${PROJECT_NAME}-targets")
 
