@@ -29,7 +29,7 @@ auto ModFolder::size() noexcept -> size_t
     class SizeIterator final : public ModFolderIterator
     {
     public:
-        size_t size{};
+        std::atomic<size_t> size{};
 
         [[nodiscard]] auto archive_too_large(const Path & /*archive_path*/,
                                              ArchiveTooLargeState /*state*/) noexcept
@@ -38,12 +38,15 @@ auto ModFolder::size() noexcept -> size_t
             return Skip;
         }
 
-        void process_file(ModFile /*file*/) noexcept override { size += 1; }
+        void process_file(ModFile /*file*/) noexcept override
+        {
+            size.fetch_add(1, std::memory_order_relaxed);
+        }
     };
 
     auto iterator = SizeIterator{};
     iterate(iterator);
-    return iterator.size;
+    return iterator.size.load(std::memory_order_relaxed);
 }
 
 void ModFolder::iterate(ModFolderIterator &iterator) noexcept

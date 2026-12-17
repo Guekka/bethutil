@@ -80,6 +80,7 @@
 
 # CMake
 cmake-build-*/
+rust/bethutil/target/
 
 # Mongo Explorer plugin
 .idea/**/mongoSettings.xml
