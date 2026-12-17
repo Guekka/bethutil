@@ -21,7 +21,7 @@
       "BC7": "DirectXTex D3D11 GPU (CPU fallback refused by the benchmark guard)",
       "BC1/BC3/BC4/BC5": "DirectXTex CPU"
     },
-    "rust_compression_backend": "texture-compressor Effort::Fast",
+    "rust_compression_backend": "texture-compressor: BC7 Effort::Fast; BC1/BC3/BC4/BC5 Effort::Quality",
     "pipeline": "load -> compute optimization steps + optimize -> save",
     "settings": "Settings::get(Game::SSE), resize to 2048x2048, BC7 input decompression, complete mip chain, selected target-format compression",
     "output_mip_levels": 12,
@@ -1211,7 +1211,7 @@
       },
       "rust": {
         "benchmark": {
-          "backend": "rust-fast",
+          "backend": "rust-quality",
           "pipeline": "optimize-sse",
           "runs": 35,
           "warmups": 3,
@@ -1787,7 +1787,7 @@
       },
       "rust": {
         "benchmark": {
-          "backend": "rust-fast",
+          "backend": "rust-quality",
           "pipeline": "optimize-sse",
           "runs": 35,
           "warmups": 3,
@@ -2363,7 +2363,7 @@
       },
       "rust": {
         "benchmark": {
-          "backend": "rust-fast",
+          "backend": "rust-quality",
           "pipeline": "optimize-sse",
           "runs": 35,
           "warmups": 3,
@@ -2939,7 +2939,7 @@
       },
       "rust": {
         "benchmark": {
-          "backend": "rust-fast",
+          "backend": "rust-quality",
           "pipeline": "optimize-sse",
           "runs": 35,
           "warmups": 3,
