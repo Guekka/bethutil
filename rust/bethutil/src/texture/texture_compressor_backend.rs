@@ -6,9 +6,11 @@ use texture_compressor::{AlphaPolicy, Effort, Format as BlockFormat, ImageView, 
 
 pub(crate) fn encode_texture(source: &Texture, target: Format) -> Result<Vec<u8>> {
     let data = match target {
-        Format::BC1_UNORM => encode_rgba8_texture(source, BlockFormat::Bc1, Effort::Quality, true)?,
+        Format::BC1_UNORM => {
+            encode_rgba8_texture(source, BlockFormat::Bc1, Effort::Balanced, true)?
+        }
         Format::BC3_UNORM => {
-            encode_rgba8_texture(source, BlockFormat::Bc3, Effort::Quality, false)?
+            encode_rgba8_texture(source, BlockFormat::Bc3, Effort::Balanced, false)?
         }
         Format::BC4_UNORM => {
             encode_rgba8_texture(source, BlockFormat::Bc4, Effort::Quality, false)?
@@ -90,8 +92,16 @@ fn encode_rgba8_plane(
         .ok_or(TextureError::BadInput)?;
     let image =
         ImageView::rgba8(rgba, width, height, stride).map_err(|_| TextureError::BadInput)?;
+    let has_transparency =
+        bc1_punch_through && rgba.as_chunks::<4>().0.iter().any(|pixel| pixel[3] < 255);
+    // Preserve the existing BC1 search quality for punch-through alpha.
+    let effort = if has_transparency {
+        Effort::Quality
+    } else {
+        effort
+    };
     let mut settings = Settings::new(format, effort);
-    if bc1_punch_through && rgba.as_chunks::<4>().0.iter().any(|pixel| pixel[3] < 255) {
+    if has_transparency {
         settings = settings.with_alpha(AlphaPolicy::PunchThrough { threshold: 128 });
     }
     texture_compressor::encode_into_parallel(image, &settings, output)
