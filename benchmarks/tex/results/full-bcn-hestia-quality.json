@@ -1,0 +1,2915 @@
+{
+  "schema_version": 1,
+  "quality_generated_once": true,
+  "source_revision_rust": "47a56141a1ab7a53eb89c978f6343af9fa0005af",
+  "source_revision_cpp": "10e9f468aae8a7e1d443d069d5ae8a4f2b6c6563",
+  "host": {
+    "cpu": "AMD Ryzen AI 9 HX PRO 370 w/ Radeon 890M",
+    "gpu_adapter": "AMD Radeon 890M Graphics (RADV STRIX1)",
+    "wine_version": "wine-11.0"
+  },
+  "method": {
+    "objective": "end-to-end decoded output fidelity to the original uncompressed source after resizing and mip generation",
+    "reference_filter": "recursive 2x2 box average, nearest-integer rounding, stored UNORM byte space",
+    "channel_policy": "BC7/BC3 compare RGBA; BC1 compares RGB; BC4 compares R; BC5 compares RG",
+    "runs": 1,
+    "warmups": 0,
+    "note": "These are quality-only one-shot outputs; timing summaries remain from the separate 35-run benchmark. The initial BC7 input encoding is common to both backends and source error includes that prior loss.",
+    "decoder": "The same Rust dds decoder decodes both backend outputs before scoring.",
+    "normal_map_metric": "BC5 normal-map quality is additionally scored by angular error: source RG vectors are decoded, Z is reconstructed, 2x2-averaged and renormalized for reference mips; output BC5 RG vectors are reconstructed identically. Lower angular error is better."
+  },
+  "results": {
+    "bc7-varying-alpha": {
+      "target_format": {
+        "name": "bc7",
+        "dxgi_code": 98
+      },
+      "input_bc7_sha256": "861d20d31a5913318c1398f8d3f2fe7511a5ea7124eac99b252190686dc0e9e8",
+      "source_rgba": {
+        "path": "varying-alpha-rgba.dds",
+        "sha256": "a61f1ab7336714b9bda4d81c15a51377af94f540d040199997426143c37ad404",
+        "width": 4096,
+        "height": 4096,
+        "mip_count": 1,
+        "format": "rgba8"
+      },
+      "reference": {
+        "filter": "recursive 2x2 box average, rounded to nearest, in stored UNORM byte space",
+        "channels_compared": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "mip_levels": 12
+      },
+      "rust": {
+        "output_sha256": "7a4476943d743501f62c0f582102af98cb7ccdabc360edc65d1cc4fd4ea5d303",
+        "output_bytes": 5592580,
+        "matches_timed_outputs": true,
+        "vs_source": {
+          "channels_compared": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "full_mip_chain": {
+            "sample_count": 22369620,
+            "mse": 0.3200349402448499,
+            "rmse": 0.565716307211353,
+            "max_abs_error": 39,
+            "psnr_db": 53.07882965275616
+          },
+          "per_mip": [
+            {
+              "mip": 0,
+              "width": 2048,
+              "height": 2048,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 16777216,
+              "mse": 0.27174073457717896,
+              "rmse": 0.5212875737797507,
+              "max_abs_error": 3,
+              "psnr_db": 53.78925615802693
+            },
+            {
+              "mip": 1,
+              "width": 1024,
+              "height": 1024,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 4194304,
+              "mse": 0.34636545181274414,
+              "rmse": 0.5885282081708099,
+              "max_abs_error": 3,
+              "psnr_db": 52.735457940218815
+            },
+            {
+              "mip": 2,
+              "width": 512,
+              "height": 512,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 1048576,
+              "mse": 0.4493217468261719,
+              "rmse": 0.6703146625475023,
+              "max_abs_error": 3,
+              "psnr_db": 51.6052292224807
+            },
+            {
+              "mip": 3,
+              "width": 256,
+              "height": 256,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 262144,
+              "mse": 0.8264617919921875,
+              "rmse": 0.9090994401011296,
+              "max_abs_error": 5,
+              "psnr_db": 48.95857580287144
+            },
+            {
+              "mip": 4,
+              "width": 128,
+              "height": 128,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 65536,
+              "mse": 2.47332763671875,
+              "rmse": 1.5726816704974818,
+              "max_abs_error": 9,
+              "psnr_db": 44.19798710582587
+            },
+            {
+              "mip": 5,
+              "width": 64,
+              "height": 64,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 16384,
+              "mse": 5.80938720703125,
+              "rmse": 2.4102670406059263,
+              "max_abs_error": 11,
+              "psnr_db": 40.48950036849463
+            },
+            {
+              "mip": 6,
+              "width": 32,
+              "height": 32,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 4096,
+              "mse": 19.1552734375,
+              "rmse": 4.376673786964251,
+              "max_abs_error": 17,
+              "psnr_db": 35.30792005042167
+            },
+            {
+              "mip": 7,
+              "width": 16,
+              "height": 16,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 1024,
+              "mse": 64.1962890625,
+              "rmse": 8.012258674212909,
+              "max_abs_error": 31,
+              "psnr_db": 30.05570436946399
+            },
+            {
+              "mip": 8,
+              "width": 8,
+              "height": 8,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 256,
+              "mse": 128.4765625,
+              "rmse": 11.334750217803656,
+              "max_abs_error": 28,
+              "psnr_db": 27.042564526971052
+            },
+            {
+              "mip": 9,
+              "width": 4,
+              "height": 4,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 64,
+              "mse": 390.8125,
+              "rmse": 19.768978223469215,
+              "max_abs_error": 39,
+              "psnr_db": 22.211119148431667
+            },
+            {
+              "mip": 10,
+              "width": 2,
+              "height": 2,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 16,
+              "mse": 4.5625,
+              "rmse": 2.1360009363293826,
+              "max_abs_error": 3,
+              "psnr_db": 41.53877483403379
+            },
+            {
+              "mip": 11,
+              "width": 1,
+              "height": 1,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 4,
+              "mse": 0.0,
+              "rmse": 0.0,
+              "max_abs_error": 0,
+              "psnr_db": "inf"
+            }
+          ]
+        }
+      },
+      "historical_directxtex": {
+        "compression_backend": "DirectXTex D3D11 GPU",
+        "output_sha256": "351192d648c547fd0aa5feabad85f182665d75b78e4c72bf30ee1d8b63fceb98",
+        "output_bytes": 5592580,
+        "matches_timed_outputs": true,
+        "vs_source": {
+          "channels_compared": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "full_mip_chain": {
+            "sample_count": 22369620,
+            "mse": 0.5763543591710543,
+            "rmse": 0.7591800571478773,
+            "max_abs_error": 108,
+            "psnr_db": 50.52390778637414
+          },
+          "per_mip": [
+            {
+              "mip": 0,
+              "width": 2048,
+              "height": 2048,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 16777216,
+              "mse": 0.32675886154174805,
+              "rmse": 0.5716282546740915,
+              "max_abs_error": 4,
+              "psnr_db": 52.988529866000356
+            },
+            {
+              "mip": 1,
+              "width": 1024,
+              "height": 1024,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 4194304,
+              "mse": 0.8465678691864014,
+              "rmse": 0.9200912287302827,
+              "max_abs_error": 5,
+              "psnr_db": 48.85418579720532
+            },
+            {
+              "mip": 2,
+              "width": 512,
+              "height": 512,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 1048576,
+              "mse": 1.3700885772705078,
+              "rmse": 1.1705078287950526,
+              "max_abs_error": 6,
+              "psnr_db": 46.763317153346684
+            },
+            {
+              "mip": 3,
+              "width": 256,
+              "height": 256,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 262144,
+              "mse": 2.6087684631347656,
+              "rmse": 1.6151682460767873,
+              "max_abs_error": 8,
+              "psnr_db": 43.96644825134918
+            },
+            {
+              "mip": 4,
+              "width": 128,
+              "height": 128,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 65536,
+              "mse": 6.91461181640625,
+              "rmse": 2.6295649481247367,
+              "max_abs_error": 12,
+              "psnr_db": 39.733125568600094
+            },
+            {
+              "mip": 5,
+              "width": 64,
+              "height": 64,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 16384,
+              "mse": 22.842041015625,
+              "rmse": 4.779334787983052,
+              "max_abs_error": 22,
+              "psnr_db": 34.54345453841355
+            },
+            {
+              "mip": 6,
+              "width": 32,
+              "height": 32,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 4096,
+              "mse": 85.322509765625,
+              "rmse": 9.237018445668765,
+              "max_abs_error": 40,
+              "psnr_db": 28.820167391100835
+            },
+            {
+              "mip": 7,
+              "width": 16,
+              "height": 16,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 1024,
+              "mse": 260.5185546875,
+              "rmse": 16.140587185338084,
+              "max_abs_error": 49,
+              "psnr_db": 23.97241700750882
+            },
+            {
+              "mip": 8,
+              "width": 8,
+              "height": 8,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 256,
+              "mse": 777.76171875,
+              "rmse": 27.888379636508105,
+              "max_abs_error": 69,
+              "psnr_db": 19.222337974033145
+            },
+            {
+              "mip": 9,
+              "width": 4,
+              "height": 4,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 64,
+              "mse": 800.296875,
+              "rmse": 28.289518818813445,
+              "max_abs_error": 65,
+              "psnr_db": 19.098292398041476
+            },
+            {
+              "mip": 10,
+              "width": 2,
+              "height": 2,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 16,
+              "mse": 1851.375,
+              "rmse": 43.02760741663427,
+              "max_abs_error": 108,
+              "psnr_db": 15.455859659206602
+            },
+            {
+              "mip": 11,
+              "width": 1,
+              "height": 1,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 4,
+              "mse": 3961.5,
+              "rmse": 62.94044804416314,
+              "max_abs_error": 90,
+              "psnr_db": 12.15220700605305
+            }
+          ]
+        }
+      },
+      "matches_timed_outputs_per_host": {
+        "local": {
+          "rust": true,
+          "historical_directxtex": true
+        },
+        "hestia": {
+          "rust": true,
+          "historical_directxtex": true
+        }
+      },
+      "comparison": {
+        "best_full_chain_output": "Rust",
+        "rust_minus_cpp_full_chain_psnr_db": 2.554921866382024
+      }
+    },
+    "bc7-opaque": {
+      "target_format": {
+        "name": "bc7",
+        "dxgi_code": 98
+      },
+      "input_bc7_sha256": "b8f678268e6dd01032c67781c79ffb2404738dda0afd9d23e554765992d49ad6",
+      "source_rgba": {
+        "path": "opaque-rgba.dds",
+        "sha256": "ff9f2abc7b0b649baf440f7f170db6fad6ae85b279a23548477ac668e156d443",
+        "width": 4096,
+        "height": 4096,
+        "mip_count": 1,
+        "format": "rgba8"
+      },
+      "reference": {
+        "filter": "recursive 2x2 box average, rounded to nearest, in stored UNORM byte space",
+        "channels_compared": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "mip_levels": 12
+      },
+      "rust": {
+        "output_sha256": "024c64a7e4bbb7203a88bd134acc1348c355210c8ac22d66468a884281209949",
+        "output_bytes": 5592580,
+        "matches_timed_outputs": true,
+        "vs_source": {
+          "channels_compared": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "full_mip_chain": {
+            "sample_count": 22369620,
+            "mse": 0.2026594103967792,
+            "rmse": 0.4501770878185375,
+            "max_abs_error": 37,
+            "psnr_db": 55.06313586056885
+          },
+          "per_mip": [
+            {
+              "mip": 0,
+              "width": 2048,
+              "height": 2048,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 16777216,
+              "mse": 0.1707139015197754,
+              "rmse": 0.4131753883277359,
+              "max_abs_error": 3,
+              "psnr_db": 55.808114729839566
+            },
+            {
+              "mip": 1,
+              "width": 1024,
+              "height": 1024,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 4194304,
+              "mse": 0.20929980278015137,
+              "rmse": 0.4574929538038279,
+              "max_abs_error": 3,
+              "psnr_db": 54.923115417577584
+            },
+            {
+              "mip": 2,
+              "width": 512,
+              "height": 512,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 1048576,
+              "mse": 0.305938720703125,
+              "rmse": 0.5531172757229021,
+              "max_abs_error": 3,
+              "psnr_db": 53.274459145354086
+            },
+            {
+              "mip": 3,
+              "width": 256,
+              "height": 256,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 262144,
+              "mse": 0.52581787109375,
+              "rmse": 0.7251330023476728,
+              "max_abs_error": 5,
+              "psnr_db": 50.922450183796
+            },
+            {
+              "mip": 4,
+              "width": 128,
+              "height": 128,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 65536,
+              "mse": 2.0428619384765625,
+              "rmse": 1.4292872134307235,
+              "max_abs_error": 9,
+              "psnr_db": 45.02841343909396
+            },
+            {
+              "mip": 5,
+              "width": 64,
+              "height": 64,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 16384,
+              "mse": 4.208984375,
+              "rmse": 2.0515809452712315,
+              "max_abs_error": 10,
+              "psnr_db": 41.88903047346991
+            },
+            {
+              "mip": 6,
+              "width": 32,
+              "height": 32,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 4096,
+              "mse": 10.9150390625,
+              "rmse": 3.3037916191097767,
+              "max_abs_error": 17,
+              "psnr_db": 37.750550665765
+            },
+            {
+              "mip": 7,
+              "width": 16,
+              "height": 16,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 1024,
+              "mse": 41.912109375,
+              "rmse": 6.473956238267293,
+              "max_abs_error": 29,
+              "psnr_db": 31.907408420796482
+            },
+            {
+              "mip": 8,
+              "width": 8,
+              "height": 8,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 256,
+              "mse": 88.31640625,
+              "rmse": 9.397680897434217,
+              "max_abs_error": 23,
+              "psnr_db": 28.670389723300318
+            },
+            {
+              "mip": 9,
+              "width": 4,
+              "height": 4,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 64,
+              "mse": 307.90625,
+              "rmse": 17.547257620494435,
+              "max_abs_error": 37,
+              "psnr_db": 23.24661856398089
+            },
+            {
+              "mip": 10,
+              "width": 2,
+              "height": 2,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 16,
+              "mse": 1.3125,
+              "rmse": 1.14564392373896,
+              "max_abs_error": 2,
+              "psnr_db": 46.94981048789916
+            },
+            {
+              "mip": 11,
+              "width": 1,
+              "height": 1,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 4,
+              "mse": 0.0,
+              "rmse": 0.0,
+              "max_abs_error": 0,
+              "psnr_db": "inf"
+            }
+          ]
+        }
+      },
+      "historical_directxtex": {
+        "compression_backend": "DirectXTex D3D11 GPU",
+        "output_sha256": "a2c7b615b85612bbb3ae302b70d6e09bb45bd1e985710ed04218e3db3f0d63ba",
+        "output_bytes": 5592580,
+        "matches_timed_outputs": true,
+        "vs_source": {
+          "channels_compared": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "full_mip_chain": {
+            "sample_count": 22369620,
+            "mse": 0.3520130426891472,
+            "rmse": 0.5933068705898721,
+            "max_abs_error": 108,
+            "psnr_db": 52.665216057335655
+          },
+          "per_mip": [
+            {
+              "mip": 0,
+              "width": 2048,
+              "height": 2048,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 16777216,
+              "mse": 0.1713199019432068,
+              "rmse": 0.41390808393072825,
+              "max_abs_error": 3,
+              "psnr_db": 55.792725437164364
+            },
+            {
+              "mip": 1,
+              "width": 1024,
+              "height": 1024,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 4194304,
+              "mse": 0.5495877265930176,
+              "rmse": 0.7413418419278771,
+              "max_abs_error": 4,
+              "psnr_db": 50.73043335383454
+            },
+            {
+              "mip": 2,
+              "width": 512,
+              "height": 512,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 1048576,
+              "mse": 0.869633674621582,
+              "rmse": 0.9325415136183386,
+              "max_abs_error": 5,
+              "psnr_db": 48.737440123803175
+            },
+            {
+              "mip": 3,
+              "width": 256,
+              "height": 256,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 262144,
+              "mse": 1.7520942687988281,
+              "rmse": 1.3236669780571049,
+              "max_abs_error": 6,
+              "psnr_db": 45.695228918453466
+            },
+            {
+              "mip": 4,
+              "width": 128,
+              "height": 128,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 65536,
+              "mse": 4.90460205078125,
+              "rmse": 2.2146336154726023,
+              "max_abs_error": 13,
+              "psnr_db": 41.224765854742685
+            },
+            {
+              "mip": 5,
+              "width": 64,
+              "height": 64,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 16384,
+              "mse": 17.04254150390625,
+              "rmse": 4.128261317298876,
+              "max_abs_error": 18,
+              "psnr_db": 35.81546000553555
+            },
+            {
+              "mip": 6,
+              "width": 32,
+              "height": 32,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 4096,
+              "mse": 64.30908203125,
+              "rmse": 8.019294359932799,
+              "max_abs_error": 31,
+              "psnr_db": 30.048080505015633
+            },
+            {
+              "mip": 7,
+              "width": 16,
+              "height": 16,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 1024,
+              "mse": 200.4072265625,
+              "rmse": 14.156525935500559,
+              "max_abs_error": 54,
+              "psnr_db": 25.11166982995902
+            },
+            {
+              "mip": 8,
+              "width": 8,
+              "height": 8,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 256,
+              "mse": 658.6953125,
+              "rmse": 25.665060149939254,
+              "max_abs_error": 69,
+              "psnr_db": 19.94395788002725
+            },
+            {
+              "mip": 9,
+              "width": 4,
+              "height": 4,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 64,
+              "mse": 631.78125,
+              "rmse": 25.135259099519942,
+              "max_abs_error": 65,
+              "psnr_db": 20.125136280964515
+            },
+            {
+              "mip": 10,
+              "width": 2,
+              "height": 2,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 16,
+              "mse": 1851.625,
+              "rmse": 43.03051243013497,
+              "max_abs_error": 108,
+              "psnr_db": 15.455273250237438
+            },
+            {
+              "mip": 11,
+              "width": 1,
+              "height": 1,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 4,
+              "mse": 3961.25,
+              "rmse": 62.93846200853656,
+              "max_abs_error": 90,
+              "psnr_db": 12.152481086695534
+            }
+          ]
+        }
+      },
+      "matches_timed_outputs_per_host": {
+        "local": {
+          "rust": true,
+          "historical_directxtex": true
+        },
+        "hestia": {
+          "rust": true,
+          "historical_directxtex": true
+        }
+      },
+      "comparison": {
+        "best_full_chain_output": "Rust",
+        "rust_minus_cpp_full_chain_psnr_db": 2.3979198032331936
+      }
+    },
+    "bc1-opaque": {
+      "target_format": {
+        "name": "bc1",
+        "dxgi_code": 71
+      },
+      "input_bc7_sha256": "b8f678268e6dd01032c67781c79ffb2404738dda0afd9d23e554765992d49ad6",
+      "source_rgba": {
+        "path": "opaque-rgba.dds",
+        "sha256": "ff9f2abc7b0b649baf440f7f170db6fad6ae85b279a23548477ac668e156d443",
+        "width": 4096,
+        "height": 4096,
+        "mip_count": 1,
+        "format": "rgba8"
+      },
+      "reference": {
+        "filter": "recursive 2x2 box average, rounded to nearest, in stored UNORM byte space",
+        "channels_compared": [
+          0,
+          1,
+          2
+        ],
+        "mip_levels": 12
+      },
+      "rust": {
+        "output_sha256": "4bafcde941c94ff960c25bbba2a74b0a5da01ac7ce747b4484e710b9d65724c3",
+        "output_bytes": 2796344,
+        "matches_timed_outputs": true,
+        "vs_source": {
+          "channels_compared": [
+            0,
+            1,
+            2
+          ],
+          "full_mip_chain": {
+            "sample_count": 16777215,
+            "mse": 1.0794718908948833,
+            "rmse": 1.0389763668606151,
+            "max_abs_error": 83,
+            "psnr_db": 47.79869022940767
+          },
+          "per_mip": [
+            {
+              "mip": 0,
+              "width": 2048,
+              "height": 2048,
+              "channels_compared": [
+                0,
+                1,
+                2
+              ],
+              "sample_count": 12582912,
+              "mse": 1.0150723457336426,
+              "rmse": 1.0075079879254767,
+              "max_abs_error": 6,
+              "psnr_db": 48.065833646943126
+            },
+            {
+              "mip": 1,
+              "width": 1024,
+              "height": 1024,
+              "channels_compared": [
+                0,
+                1,
+                2
+              ],
+              "sample_count": 3145728,
+              "mse": 0.950829823811849,
+              "rmse": 0.9751050321949164,
+              "max_abs_error": 5,
+              "psnr_db": 48.34977565479225
+            },
+            {
+              "mip": 2,
+              "width": 512,
+              "height": 512,
+              "channels_compared": [
+                0,
+                1,
+                2
+              ],
+              "sample_count": 786432,
+              "mse": 1.2974993387858074,
+              "rmse": 1.1390782847485976,
+              "max_abs_error": 5,
+              "psnr_db": 46.999732156666816
+            },
+            {
+              "mip": 3,
+              "width": 256,
+              "height": 256,
+              "channels_compared": [
+                0,
+                1,
+                2
+              ],
+              "sample_count": 196608,
+              "mse": 2.3408711751302085,
+              "rmse": 1.5299905800789129,
+              "max_abs_error": 7,
+              "psnr_db": 44.43702846987408
+            },
+            {
+              "mip": 4,
+              "width": 128,
+              "height": 128,
+              "channels_compared": [
+                0,
+                1,
+                2
+              ],
+              "sample_count": 49152,
+              "mse": 5.223958333333333,
+              "rmse": 2.2855980253170793,
+              "max_abs_error": 10,
+              "psnr_db": 40.95080656551042
+            },
+            {
+              "mip": 5,
+              "width": 64,
+              "height": 64,
+              "channels_compared": [
+                0,
+                1,
+                2
+              ],
+              "sample_count": 12288,
+              "mse": 15.239908854166666,
+              "rmse": 3.903832585314932,
+              "max_abs_error": 16,
+              "psnr_db": 36.30097991256116
+            },
+            {
+              "mip": 6,
+              "width": 32,
+              "height": 32,
+              "channels_compared": [
+                0,
+                1,
+                2
+              ],
+              "sample_count": 3072,
+              "mse": 53.343424479166664,
+              "rmse": 7.303658294249989,
+              "max_abs_error": 29,
+              "psnr_db": 30.859994682867068
+            },
+            {
+              "mip": 7,
+              "width": 16,
+              "height": 16,
+              "channels_compared": [
+                0,
+                1,
+                2
+              ],
+              "sample_count": 768,
+              "mse": 146.5,
+              "rmse": 12.103718436910205,
+              "max_abs_error": 35,
+              "psnr_db": 26.47242736177782
+            },
+            {
+              "mip": 8,
+              "width": 8,
+              "height": 8,
+              "channels_compared": [
+                0,
+                1,
+                2
+              ],
+              "sample_count": 192,
+              "mse": 437.6927083333333,
+              "rmse": 20.921106766453185,
+              "max_abs_error": 51,
+              "psnr_db": 21.719110492490273
+            },
+            {
+              "mip": 9,
+              "width": 4,
+              "height": 4,
+              "channels_compared": [
+                0,
+                1,
+                2
+              ],
+              "sample_count": 48,
+              "mse": 1119.5,
+              "rmse": 33.45893004864322,
+              "max_abs_error": 83,
+              "psnr_db": 17.640562629528613
+            },
+            {
+              "mip": 10,
+              "width": 2,
+              "height": 2,
+              "channels_compared": [
+                0,
+                1,
+                2
+              ],
+              "sample_count": 12,
+              "mse": 674.25,
+              "rmse": 25.96632434519757,
+              "max_abs_error": 61,
+              "psnr_db": 19.842594057429814
+            },
+            {
+              "mip": 11,
+              "width": 1,
+              "height": 1,
+              "channels_compared": [
+                0,
+                1,
+                2
+              ],
+              "sample_count": 3,
+              "mse": 0.6666666666666666,
+              "rmse": 0.816496580927726,
+              "max_abs_error": 1,
+              "psnr_db": 49.891716199235915
+            }
+          ]
+        }
+      },
+      "historical_directxtex": {
+        "compression_backend": "DirectXTex CPU",
+        "output_sha256": "deb5216307a26698e7eed35290e8199273e8bebfcd919b7e0f4ccd4b9ae6204f",
+        "output_bytes": 2796344,
+        "matches_timed_outputs": true,
+        "vs_source": {
+          "channels_compared": [
+            0,
+            1,
+            2
+          ],
+          "full_mip_chain": {
+            "sample_count": 16777215,
+            "mse": 3.0353576562021765,
+            "rmse": 1.7422277853949455,
+            "max_abs_error": 93,
+            "psnr_db": 43.308704895213765
+          },
+          "per_mip": [
+            {
+              "mip": 0,
+              "width": 2048,
+              "height": 2048,
+              "channels_compared": [
+                0,
+                1,
+                2
+              ],
+              "sample_count": 12582912,
+              "mse": 2.7834105491638184,
+              "rmse": 1.6683556422908812,
+              "max_abs_error": 10,
+              "psnr_db": 43.68503091980398
+            },
+            {
+              "mip": 1,
+              "width": 1024,
+              "height": 1024,
+              "channels_compared": [
+                0,
+                1,
+                2
+              ],
+              "sample_count": 3145728,
+              "mse": 2.9988937377929688,
+              "rmse": 1.731731427731497,
+              "max_abs_error": 12,
+              "psnr_db": 43.36119283540447
+            },
+            {
+              "mip": 2,
+              "width": 512,
+              "height": 512,
+              "channels_compared": [
+                0,
+                1,
+                2
+              ],
+              "sample_count": 786432,
+              "mse": 3.757740020751953,
+              "rmse": 1.9384891077207407,
+              "max_abs_error": 14,
+              "psnr_db": 42.38153630728337
+            },
+            {
+              "mip": 3,
+              "width": 256,
+              "height": 256,
+              "channels_compared": [
+                0,
+                1,
+                2
+              ],
+              "sample_count": 196608,
+              "mse": 6.271148681640625,
+              "rmse": 2.504226164235296,
+              "max_abs_error": 15,
+              "psnr_db": 40.15733263353505
+            },
+            {
+              "mip": 4,
+              "width": 128,
+              "height": 128,
+              "channels_compared": [
+                0,
+                1,
+                2
+              ],
+              "sample_count": 49152,
+              "mse": 15.10418701171875,
+              "rmse": 3.886410556248368,
+              "max_abs_error": 22,
+              "psnr_db": 36.33983006685718
+            },
+            {
+              "mip": 5,
+              "width": 64,
+              "height": 64,
+              "channels_compared": [
+                0,
+                1,
+                2
+              ],
+              "sample_count": 12288,
+              "mse": 47.569742838541664,
+              "rmse": 6.897082197461595,
+              "max_abs_error": 42,
+              "psnr_db": 31.357495572324147
+            },
+            {
+              "mip": 6,
+              "width": 32,
+              "height": 32,
+              "channels_compared": [
+                0,
+                1,
+                2
+              ],
+              "sample_count": 3072,
+              "mse": 156.26985677083334,
+              "rmse": 12.500794245600291,
+              "max_abs_error": 53,
+              "psnr_db": 26.19205146768057
+            },
+            {
+              "mip": 7,
+              "width": 16,
+              "height": 16,
+              "channels_compared": [
+                0,
+                1,
+                2
+              ],
+              "sample_count": 768,
+              "mse": 291.3541666666667,
+              "rmse": 17.06909976145979,
+              "max_abs_error": 53,
+              "psnr_db": 23.486591275359515
+            },
+            {
+              "mip": 8,
+              "width": 8,
+              "height": 8,
+              "channels_compared": [
+                0,
+                1,
+                2
+              ],
+              "sample_count": 192,
+              "mse": 727.2239583333334,
+              "rmse": 26.967090283034494,
+              "max_abs_error": 68,
+              "psnr_db": 19.514121826224194
+            },
+            {
+              "mip": 9,
+              "width": 4,
+              "height": 4,
+              "channels_compared": [
+                0,
+                1,
+                2
+              ],
+              "sample_count": 48,
+              "mse": 1385.375,
+              "rmse": 37.22062600225848,
+              "max_abs_error": 89,
+              "psnr_db": 16.71513014624988
+            },
+            {
+              "mip": 10,
+              "width": 2,
+              "height": 2,
+              "channels_compared": [
+                0,
+                1,
+                2
+              ],
+              "sample_count": 12,
+              "mse": 2189.9166666666665,
+              "rmse": 46.796545456546966,
+              "max_abs_error": 93,
+              "psnr_db": 14.726527720074323
+            },
+            {
+              "mip": 11,
+              "width": 1,
+              "height": 1,
+              "channels_compared": [
+                0,
+                1,
+                2
+              ],
+              "sample_count": 3,
+              "mse": 5468.666666666667,
+              "rmse": 73.95043385042895,
+              "max_abs_error": 91,
+              "psnr_db": 10.751989083726203
+            }
+          ]
+        }
+      },
+      "matches_timed_outputs_per_host": {
+        "local": {
+          "rust": true,
+          "historical_directxtex": true
+        },
+        "hestia": {
+          "rust": true,
+          "historical_directxtex": true
+        }
+      },
+      "comparison": {
+        "best_full_chain_output": "Rust",
+        "rust_minus_cpp_full_chain_psnr_db": 4.4899853341939036
+      }
+    },
+    "bc3-varying-alpha": {
+      "target_format": {
+        "name": "bc3",
+        "dxgi_code": 77
+      },
+      "input_bc7_sha256": "861d20d31a5913318c1398f8d3f2fe7511a5ea7124eac99b252190686dc0e9e8",
+      "source_rgba": {
+        "path": "varying-alpha-rgba.dds",
+        "sha256": "a61f1ab7336714b9bda4d81c15a51377af94f540d040199997426143c37ad404",
+        "width": 4096,
+        "height": 4096,
+        "mip_count": 1,
+        "format": "rgba8"
+      },
+      "reference": {
+        "filter": "recursive 2x2 box average, rounded to nearest, in stored UNORM byte space",
+        "channels_compared": [
+          0,
+          1,
+          2,
+          3
+        ],
+        "mip_levels": 12
+      },
+      "rust": {
+        "output_sha256": "22b4b263a4bfac3954008c555668cb1e9f7a0bd48d8a3124b646010c9b430ddc",
+        "output_bytes": 5592560,
+        "matches_timed_outputs": true,
+        "vs_source": {
+          "channels_compared": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "full_mip_chain": {
+            "sample_count": 22369620,
+            "mse": 0.8593699848276367,
+            "rmse": 0.9270221059001974,
+            "max_abs_error": 83,
+            "psnr_db": 48.78900179836726
+          },
+          "per_mip": [
+            {
+              "mip": 0,
+              "width": 2048,
+              "height": 2048,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 16777216,
+              "mse": 0.8128312826156616,
+              "rmse": 0.9015715626702417,
+              "max_abs_error": 6,
+              "psnr_db": 49.03079951353847
+            },
+            {
+              "mip": 1,
+              "width": 1024,
+              "height": 1024,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 4194304,
+              "mse": 0.7586917877197266,
+              "rmse": 0.8710291543454367,
+              "max_abs_error": 5,
+              "psnr_db": 49.33014977696566
+            },
+            {
+              "mip": 2,
+              "width": 512,
+              "height": 512,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 1048576,
+              "mse": 1.0134353637695312,
+              "rmse": 1.0066952685741257,
+              "max_abs_error": 5,
+              "psnr_db": 48.07284305967531
+            },
+            {
+              "mip": 3,
+              "width": 256,
+              "height": 256,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 262144,
+              "mse": 1.7950820922851562,
+              "rmse": 1.339806736915872,
+              "max_abs_error": 7,
+              "psnr_db": 45.58996046443144
+            },
+            {
+              "mip": 4,
+              "width": 128,
+              "height": 128,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 65536,
+              "mse": 3.9651336669921875,
+              "rmse": 1.9912643388039137,
+              "max_abs_error": 10,
+              "psnr_db": 42.14822528644642
+            },
+            {
+              "mip": 5,
+              "width": 64,
+              "height": 64,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 16384,
+              "mse": 11.47454833984375,
+              "rmse": 3.3874102703752538,
+              "max_abs_error": 16,
+              "psnr_db": 37.53344760983143
+            },
+            {
+              "mip": 6,
+              "width": 32,
+              "height": 32,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 4096,
+              "mse": 40.176513671875,
+              "rmse": 6.3384945903483265,
+              "max_abs_error": 29,
+              "psnr_db": 32.09108112844874
+            },
+            {
+              "mip": 7,
+              "width": 16,
+              "height": 16,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 1024,
+              "mse": 110.15625,
+              "rmse": 10.495534764841667,
+              "max_abs_error": 35,
+              "psnr_db": 27.710712178603988
+            },
+            {
+              "mip": 8,
+              "width": 8,
+              "height": 8,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 256,
+              "mse": 329.0078125,
+              "rmse": 18.13857250447234,
+              "max_abs_error": 51,
+              "psnr_db": 22.958741501964894
+            },
+            {
+              "mip": 9,
+              "width": 4,
+              "height": 4,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 64,
+              "mse": 840.25,
+              "rmse": 28.98706608127149,
+              "max_abs_error": 83,
+              "psnr_db": 18.88671839726395
+            },
+            {
+              "mip": 10,
+              "width": 2,
+              "height": 2,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 16,
+              "mse": 505.6875,
+              "rmse": 22.487496525847426,
+              "max_abs_error": 61,
+              "psnr_db": 21.091981423512816
+            },
+            {
+              "mip": 11,
+              "width": 1,
+              "height": 1,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 4,
+              "mse": 0.5,
+              "rmse": 0.7071067811865476,
+              "max_abs_error": 1,
+              "psnr_db": 51.141103565318915
+            }
+          ]
+        }
+      },
+      "historical_directxtex": {
+        "compression_backend": "DirectXTex CPU",
+        "output_sha256": "84e729ac772a95a548c21c8dcad44b79388f3d2bd9723e4aed9de32c67fbbecb",
+        "output_bytes": 5592560,
+        "matches_timed_outputs": true,
+        "vs_source": {
+          "channels_compared": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "full_mip_chain": {
+            "sample_count": 22369620,
+            "mse": 2.3765663878063195,
+            "rmse": 1.5416116202877816,
+            "max_abs_error": 93,
+            "psnr_db": 44.3713041033928
+          },
+          "per_mip": [
+            {
+              "mip": 0,
+              "width": 2048,
+              "height": 2048,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 16777216,
+              "mse": 2.1513909697532654,
+              "rmse": 1.4667620699190669,
+              "max_abs_error": 11,
+              "psnr_db": 44.803610194822674
+            },
+            {
+              "mip": 1,
+              "width": 1024,
+              "height": 1024,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 4194304,
+              "mse": 2.427312135696411,
+              "rmse": 1.5579833553977434,
+              "max_abs_error": 11,
+              "psnr_db": 44.279547336524914
+            },
+            {
+              "mip": 2,
+              "width": 512,
+              "height": 512,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 1048576,
+              "mse": 3.0450916290283203,
+              "rmse": 1.7450190913076913,
+              "max_abs_error": 14,
+              "psnr_db": 43.29479995464645
+            },
+            {
+              "mip": 3,
+              "width": 256,
+              "height": 256,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 262144,
+              "mse": 4.991954803466797,
+              "rmse": 2.2342682926333617,
+              "max_abs_error": 16,
+              "psnr_db": 41.14809716223556
+            },
+            {
+              "mip": 4,
+              "width": 128,
+              "height": 128,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 65536,
+              "mse": 11.82794189453125,
+              "rmse": 3.4391775026205393,
+              "max_abs_error": 22,
+              "psnr_db": 37.40171178506089
+            },
+            {
+              "mip": 5,
+              "width": 64,
+              "height": 64,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 16384,
+              "mse": 36.523193359375,
+              "rmse": 6.043442178045141,
+              "max_abs_error": 41,
+              "psnr_db": 32.505116183549255
+            },
+            {
+              "mip": 6,
+              "width": 32,
+              "height": 32,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 4096,
+              "mse": 119.192138671875,
+              "rmse": 10.917515224256617,
+              "max_abs_error": 52,
+              "psnr_db": 27.368327484503734
+            },
+            {
+              "mip": 7,
+              "width": 16,
+              "height": 16,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 1024,
+              "mse": 242.0341796875,
+              "rmse": 15.55744772408058,
+              "max_abs_error": 53,
+              "psnr_db": 24.292036601705437
+            },
+            {
+              "mip": 8,
+              "width": 8,
+              "height": 8,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 256,
+              "mse": 603.60546875,
+              "rmse": 24.56838351927127,
+              "max_abs_error": 60,
+              "psnr_db": 20.323271949777634
+            },
+            {
+              "mip": 9,
+              "width": 4,
+              "height": 4,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 64,
+              "mse": 1237.65625,
+              "rmse": 35.18033896937322,
+              "max_abs_error": 89,
+              "psnr_db": 17.20480321561972
+            },
+            {
+              "mip": 10,
+              "width": 2,
+              "height": 2,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 16,
+              "mse": 1642.75,
+              "rmse": 40.5308524460071,
+              "max_abs_error": 93,
+              "psnr_db": 15.975088850053574
+            },
+            {
+              "mip": 11,
+              "width": 1,
+              "height": 1,
+              "channels_compared": [
+                0,
+                1,
+                2,
+                3
+              ],
+              "sample_count": 4,
+              "mse": 4101.75,
+              "rmse": 64.04490612062757,
+              "max_abs_error": 91,
+              "psnr_db": 12.001111741015716
+            }
+          ]
+        }
+      },
+      "matches_timed_outputs_per_host": {
+        "local": {
+          "rust": true,
+          "historical_directxtex": true
+        },
+        "hestia": {
+          "rust": true,
+          "historical_directxtex": true
+        }
+      },
+      "comparison": {
+        "best_full_chain_output": "Rust",
+        "rust_minus_cpp_full_chain_psnr_db": 4.417697694974457
+      }
+    },
+    "bc4-heightmap": {
+      "target_format": {
+        "name": "bc4",
+        "dxgi_code": 80
+      },
+      "input_bc7_sha256": "ecdd3ffb39ef030e56c87094901a72c9af5d268357af8055095b7a7e86fefe1c",
+      "source_rgba": {
+        "path": "heightmap-rgba.dds",
+        "sha256": "422d82d80062c0b8c4f31a4b4cb6d1b690ee6a7445b79f1703323406d127edc5",
+        "width": 4096,
+        "height": 4096,
+        "mip_count": 1,
+        "format": "rgba8"
+      },
+      "reference": {
+        "filter": "recursive 2x2 box average, rounded to nearest, in stored UNORM byte space",
+        "channels_compared": [
+          0
+        ],
+        "mip_levels": 12
+      },
+      "rust": {
+        "output_sha256": "60b9f64e6b968948c2cfef1d0c88e7628d9d4e725b9a536aa109ccb67fa73ae6",
+        "output_bytes": 2796344,
+        "matches_timed_outputs": true,
+        "vs_source": {
+          "channels_compared": [
+            0
+          ],
+          "full_mip_chain": {
+            "sample_count": 5592405,
+            "mse": 0.0006937981065391366,
+            "rmse": 0.026340047580426587,
+            "max_abs_error": 8,
+            "psnr_db": 79.71847250603619
+          },
+          "per_mip": [
+            {
+              "mip": 0,
+              "width": 2048,
+              "height": 2048,
+              "channels_compared": [
+                0
+              ],
+              "sample_count": 4194304,
+              "mse": 0.0,
+              "rmse": 0.0,
+              "max_abs_error": 0,
+              "psnr_db": "inf"
+            },
+            {
+              "mip": 1,
+              "width": 1024,
+              "height": 1024,
+              "channels_compared": [
+                0
+              ],
+              "sample_count": 1048576,
+              "mse": 0.0,
+              "rmse": 0.0,
+              "max_abs_error": 0,
+              "psnr_db": "inf"
+            },
+            {
+              "mip": 2,
+              "width": 512,
+              "height": 512,
+              "channels_compared": [
+                0
+              ],
+              "sample_count": 262144,
+              "mse": 0.0,
+              "rmse": 0.0,
+              "max_abs_error": 0,
+              "psnr_db": "inf"
+            },
+            {
+              "mip": 3,
+              "width": 256,
+              "height": 256,
+              "channels_compared": [
+                0
+              ],
+              "sample_count": 65536,
+              "mse": 0.0,
+              "rmse": 0.0,
+              "max_abs_error": 0,
+              "psnr_db": "inf"
+            },
+            {
+              "mip": 4,
+              "width": 128,
+              "height": 128,
+              "channels_compared": [
+                0
+              ],
+              "sample_count": 16384,
+              "mse": 0.0,
+              "rmse": 0.0,
+              "max_abs_error": 0,
+              "psnr_db": "inf"
+            },
+            {
+              "mip": 5,
+              "width": 64,
+              "height": 64,
+              "channels_compared": [
+                0
+              ],
+              "sample_count": 4096,
+              "mse": 0.453125,
+              "rmse": 0.673145600891813,
+              "max_abs_error": 1,
+              "psnr_db": 51.56862336952841
+            },
+            {
+              "mip": 6,
+              "width": 32,
+              "height": 32,
+              "channels_compared": [
+                0
+              ],
+              "sample_count": 1024,
+              "mse": 0.46875,
+              "rmse": 0.6846531968814576,
+              "max_abs_error": 1,
+              "psnr_db": 51.42139080132135
+            },
+            {
+              "mip": 7,
+              "width": 16,
+              "height": 16,
+              "channels_compared": [
+                0
+              ],
+              "sample_count": 256,
+              "mse": 2.0,
+              "rmse": 1.4142135623730951,
+              "max_abs_error": 2,
+              "psnr_db": 45.12050365203929
+            },
+            {
+              "mip": 8,
+              "width": 8,
+              "height": 8,
+              "channels_compared": [
+                0
+              ],
+              "sample_count": 64,
+              "mse": 7.5,
+              "rmse": 2.7386127875258306,
+              "max_abs_error": 4,
+              "psnr_db": 39.3801909747621
+            },
+            {
+              "mip": 9,
+              "width": 4,
+              "height": 4,
+              "channels_compared": [
+                0
+              ],
+              "sample_count": 16,
+              "mse": 34.5,
+              "rmse": 5.873670062235365,
+              "max_abs_error": 8,
+              "psnr_db": 32.75261265794636
+            },
+            {
+              "mip": 10,
+              "width": 2,
+              "height": 2,
+              "channels_compared": [
+                0
+              ],
+              "sample_count": 4,
+              "mse": 0.0,
+              "rmse": 0.0,
+              "max_abs_error": 0,
+              "psnr_db": "inf"
+            },
+            {
+              "mip": 11,
+              "width": 1,
+              "height": 1,
+              "channels_compared": [
+                0
+              ],
+              "sample_count": 1,
+              "mse": 0.0,
+              "rmse": 0.0,
+              "max_abs_error": 0,
+              "psnr_db": "inf"
+            }
+          ]
+        }
+      },
+      "historical_directxtex": {
+        "compression_backend": "DirectXTex CPU",
+        "output_sha256": "7368efc2333081a32cb4a2f789818f7363442cd2b36981a1651af7e750933799",
+        "output_bytes": 2796344,
+        "matches_timed_outputs": true,
+        "vs_source": {
+          "channels_compared": [
+            0
+          ],
+          "full_mip_chain": {
+            "sample_count": 5592405,
+            "mse": 0.10850412300253648,
+            "rmse": 0.3293996402586628,
+            "max_abs_error": 129,
+            "psnr_db": 57.7763411979645
+          },
+          "per_mip": [
+            {
+              "mip": 0,
+              "width": 2048,
+              "height": 2048,
+              "channels_compared": [
+                0
+              ],
+              "sample_count": 4194304,
+              "mse": 0.0,
+              "rmse": 0.0,
+              "max_abs_error": 0,
+              "psnr_db": "inf"
+            },
+            {
+              "mip": 1,
+              "width": 1024,
+              "height": 1024,
+              "channels_compared": [
+                0
+              ],
+              "sample_count": 1048576,
+              "mse": 0.1328125,
+              "rmse": 0.3644344934278313,
+              "max_abs_error": 1,
+              "psnr_db": 56.898414091375045
+            },
+            {
+              "mip": 2,
+              "width": 512,
+              "height": 512,
+              "channels_compared": [
+                0
+              ],
+              "sample_count": 262144,
+              "mse": 0.505859375,
+              "rmse": 0.7112379172963151,
+              "max_abs_error": 1,
+              "psnr_db": 51.090505577624896
+            },
+            {
+              "mip": 3,
+              "width": 256,
+              "height": 256,
+              "channels_compared": [
+                0
+              ],
+              "sample_count": 65536,
+              "mse": 1.53125,
+              "rmse": 1.2374368670764582,
+              "max_abs_error": 2,
+              "psnr_db": 46.280342591593026
+            },
+            {
+              "mip": 4,
+              "width": 128,
+              "height": 128,
+              "channels_compared": [
+                0
+              ],
+              "sample_count": 16384,
+              "mse": 4.671875,
+              "rmse": 2.161452058223823,
+              "max_abs_error": 3,
+              "psnr_db": 41.43589146527368
+            },
+            {
+              "mip": 5,
+              "width": 64,
+              "height": 64,
+              "channels_compared": [
+                0
+              ],
+              "sample_count": 4096,
+              "mse": 8.6875,
+              "rmse": 2.947456530637899,
+              "max_abs_error": 4,
+              "psnr_db": 38.7418554326974
+            },
+            {
+              "mip": 6,
+              "width": 32,
+              "height": 32,
+              "channels_compared": [
+                0
+              ],
+              "sample_count": 1024,
+              "mse": 27.71875,
+              "rmse": 5.264859922163172,
+              "max_abs_error": 6,
+              "psnr_db": 33.7030671935609
+            },
+            {
+              "mip": 7,
+              "width": 16,
+              "height": 16,
+              "channels_compared": [
+                0
+              ],
+              "sample_count": 256,
+              "mse": 88.25,
+              "rmse": 9.394147114027968,
+              "max_abs_error": 12,
+              "psnr_db": 28.6736564680805
+            },
+            {
+              "mip": 8,
+              "width": 8,
+              "height": 8,
+              "channels_compared": [
+                0
+              ],
+              "sample_count": 64,
+              "mse": 304.25,
+              "rmse": 17.44276354251241,
+              "max_abs_error": 21,
+              "psnr_db": 23.298497739658078
+            },
+            {
+              "mip": 9,
+              "width": 4,
+              "height": 4,
+              "channels_compared": [
+                0
+              ],
+              "sample_count": 16,
+              "mse": 1169.75,
+              "rmse": 34.201608149325374,
+              "max_abs_error": 39,
+              "psnr_db": 17.44987307003693
+            },
+            {
+              "mip": 10,
+              "width": 2,
+              "height": 2,
+              "channels_compared": [
+                0
+              ],
+              "sample_count": 4,
+              "mse": 4160.5,
+              "rmse": 64.50193795538239,
+              "max_abs_error": 65,
+              "psnr_db": 11.939348345218688
+            },
+            {
+              "mip": 11,
+              "width": 1,
+              "height": 1,
+              "channels_compared": [
+                0
+              ],
+              "sample_count": 1,
+              "mse": 16641.0,
+              "rmse": 129.0,
+              "max_abs_error": 129,
+              "psnr_db": 5.919009402694124
+            }
+          ]
+        }
+      },
+      "matches_timed_outputs_per_host": {
+        "local": {
+          "rust": true,
+          "historical_directxtex": true
+        },
+        "hestia": {
+          "rust": true,
+          "historical_directxtex": true
+        }
+      },
+      "comparison": {
+        "best_full_chain_output": "Rust",
+        "rust_minus_cpp_full_chain_psnr_db": 21.942131308071694
+      }
+    },
+    "bc5-normalmap": {
+      "target_format": {
+        "name": "bc5",
+        "dxgi_code": 83
+      },
+      "input_bc7_sha256": "85bf14f643e3638c14112b918eec64080dc47fa895335a6b0597d5c462a4cdc5",
+      "source_rgba": {
+        "path": "normalmap-rgba.dds",
+        "sha256": "d08bc6592996cafa098f10de77efc7fae6957dba7ef109624dafbb151bc117ba",
+        "width": 4096,
+        "height": 4096,
+        "mip_count": 1,
+        "format": "rgba8"
+      },
+      "reference": {
+        "filter": "recursive 2x2 box average, rounded to nearest, in stored UNORM byte space",
+        "channels_compared": [
+          0,
+          1
+        ],
+        "mip_levels": 12
+      },
+      "rust": {
+        "output_sha256": "61fef3748058944d67110d461ade7a3786707742a04d0846e9f3d6be1eb7ccd6",
+        "output_bytes": 5592560,
+        "matches_timed_outputs": true,
+        "vs_source": {
+          "channels_compared": [
+            0,
+            1
+          ],
+          "full_mip_chain": {
+            "sample_count": 11184810,
+            "mse": 1.160400400185609,
+            "rmse": 1.0772188265090845,
+            "max_abs_error": 4,
+            "psnr_db": 47.484724909627474
+          },
+          "per_mip": [
+            {
+              "mip": 0,
+              "width": 2048,
+              "height": 2048,
+              "channels_compared": [
+                0,
+                1
+              ],
+              "sample_count": 8388608,
+              "mse": 1.099884033203125,
+              "rmse": 1.0487535617117707,
+              "max_abs_error": 4,
+              "psnr_db": 47.71733463341445
+            },
+            {
+              "mip": 1,
+              "width": 1024,
+              "height": 1024,
+              "channels_compared": [
+                0,
+                1
+              ],
+              "sample_count": 2097152,
+              "mse": 0.7698974609375,
+              "rmse": 0.8774380097405742,
+              "max_abs_error": 3,
+              "psnr_db": 49.26647473506346
+            },
+            {
+              "mip": 2,
+              "width": 512,
+              "height": 512,
+              "channels_compared": [
+                0,
+                1
+              ],
+              "sample_count": 524288,
+              "mse": 2.48828125,
+              "rmse": 1.5774286830154953,
+              "max_abs_error": 4,
+              "psnr_db": 44.171808938444094
+            },
+            {
+              "mip": 3,
+              "width": 256,
+              "height": 256,
+              "channels_compared": [
+                0,
+                1
+              ],
+              "sample_count": 131072,
+              "mse": 5.6875,
+              "rmse": 2.384848003542364,
+              "max_abs_error": 4,
+              "psnr_db": 40.58158951202741
+            },
+            {
+              "mip": 4,
+              "width": 128,
+              "height": 128,
+              "channels_compared": [
+                0,
+                1
+              ],
+              "sample_count": 32768,
+              "mse": 2.1875,
+              "rmse": 1.479019945774904,
+              "max_abs_error": 2,
+              "psnr_db": 44.731322991735595
+            },
+            {
+              "mip": 5,
+              "width": 64,
+              "height": 64,
+              "channels_compared": [
+                0,
+                1
+              ],
+              "sample_count": 8192,
+              "mse": 1.75,
+              "rmse": 1.3228756555322954,
+              "max_abs_error": 2,
+              "psnr_db": 45.70042312181616
+            },
+            {
+              "mip": 6,
+              "width": 32,
+              "height": 32,
+              "channels_compared": [
+                0,
+                1
+              ],
+              "sample_count": 2048,
+              "mse": 0.5,
+              "rmse": 0.7071067811865476,
+              "max_abs_error": 1,
+              "psnr_db": 51.141103565318915
+            },
+            {
+              "mip": 7,
+              "width": 16,
+              "height": 16,
+              "channels_compared": [
+                0,
+                1
+              ],
+              "sample_count": 512,
+              "mse": 1.0,
+              "rmse": 1.0,
+              "max_abs_error": 1,
+              "psnr_db": 48.1308036086791
+            },
+            {
+              "mip": 8,
+              "width": 8,
+              "height": 8,
+              "channels_compared": [
+                0,
+                1
+              ],
+              "sample_count": 128,
+              "mse": 1.0,
+              "rmse": 1.0,
+              "max_abs_error": 1,
+              "psnr_db": 48.1308036086791
+            },
+            {
+              "mip": 9,
+              "width": 4,
+              "height": 4,
+              "channels_compared": [
+                0,
+                1
+              ],
+              "sample_count": 32,
+              "mse": 1.0,
+              "rmse": 1.0,
+              "max_abs_error": 1,
+              "psnr_db": 48.1308036086791
+            },
+            {
+              "mip": 10,
+              "width": 2,
+              "height": 2,
+              "channels_compared": [
+                0,
+                1
+              ],
+              "sample_count": 8,
+              "mse": 1.0,
+              "rmse": 1.0,
+              "max_abs_error": 1,
+              "psnr_db": 48.1308036086791
+            },
+            {
+              "mip": 11,
+              "width": 1,
+              "height": 1,
+              "channels_compared": [
+                0,
+                1
+              ],
+              "sample_count": 2,
+              "mse": 1.0,
+              "rmse": 1.0,
+              "max_abs_error": 1,
+              "psnr_db": 48.1308036086791
+            }
+          ]
+        }
+      },
+      "historical_directxtex": {
+        "compression_backend": "DirectXTex CPU",
+        "output_sha256": "48378f2990e95698c87f5309fef2e8cadc9b7d3c96aff46ba660f97bde93846b",
+        "output_bytes": 5592560,
+        "matches_timed_outputs": true,
+        "vs_source": {
+          "channels_compared": [
+            0,
+            1
+          ],
+          "full_mip_chain": {
+            "sample_count": 11184810,
+            "mse": 14.183716397506975,
+            "rmse": 3.7661275068041675,
+            "max_abs_error": 81,
+            "psnr_db": 36.61290321878343
+          },
+          "per_mip": [
+            {
+              "mip": 0,
+              "width": 2048,
+              "height": 2048,
+              "channels_compared": [
+                0,
+                1
+              ],
+              "sample_count": 8388608,
+              "mse": 1.33001708984375,
+              "rmse": 1.1532636688302247,
+              "max_abs_error": 5,
+              "psnr_db": 46.89223139466875
+            },
+            {
+              "mip": 1,
+              "width": 1024,
+              "height": 1024,
+              "channels_compared": [
+                0,
+                1
+              ],
+              "sample_count": 2097152,
+              "mse": 5.835205078125,
+              "rmse": 2.4156169146048385,
+              "max_abs_error": 6,
+              "psnr_db": 40.470242369504554
+            },
+            {
+              "mip": 2,
+              "width": 512,
+              "height": 512,
+              "channels_compared": [
+                0,
+                1
+              ],
+              "sample_count": 524288,
+              "mse": 42.58984375,
+              "rmse": 6.526089468433604,
+              "max_abs_error": 13,
+              "psnr_db": 31.83774314093933
+            },
+            {
+              "mip": 3,
+              "width": 256,
+              "height": 256,
+              "channels_compared": [
+                0,
+                1
+              ],
+              "sample_count": 131072,
+              "mse": 232.0,
+              "rmse": 15.231546211727817,
+              "max_abs_error": 22,
+              "psnr_db": 24.475923759770104
+            },
+            {
+              "mip": 4,
+              "width": 128,
+              "height": 128,
+              "channels_compared": [
+                0,
+                1
+              ],
+              "sample_count": 32768,
+              "mse": 1097.6875,
+              "rmse": 33.13136731256348,
+              "max_abs_error": 45,
+              "psnr_db": 17.726016421949677
+            },
+            {
+              "mip": 5,
+              "width": 64,
+              "height": 64,
+              "channels_compared": [
+                0,
+                1
+              ],
+              "sample_count": 8192,
+              "mse": 4197.5,
+              "rmse": 64.78811619425278,
+              "max_abs_error": 81,
+              "psnr_db": 11.90089656057824
+            },
+            {
+              "mip": 6,
+              "width": 32,
+              "height": 32,
+              "channels_compared": [
+                0,
+                1
+              ],
+              "sample_count": 2048,
+              "mse": 5933.5,
+              "rmse": 77.02921523681778,
+              "max_abs_error": 80,
+              "psnr_db": 10.397694141668143
+            },
+            {
+              "mip": 7,
+              "width": 16,
+              "height": 16,
+              "channels_compared": [
+                0,
+                1
+              ],
+              "sample_count": 512,
+              "mse": 4.5,
+              "rmse": 2.1213203435596424,
+              "max_abs_error": 3,
+              "psnr_db": 41.59867847092567
+            },
+            {
+              "mip": 8,
+              "width": 8,
+              "height": 8,
+              "channels_compared": [
+                0,
+                1
+              ],
+              "sample_count": 128,
+              "mse": 4.5,
+              "rmse": 2.1213203435596424,
+              "max_abs_error": 3,
+              "psnr_db": 41.59867847092567
+            },
+            {
+              "mip": 9,
+              "width": 4,
+              "height": 4,
+              "channels_compared": [
+                0,
+                1
+              ],
+              "sample_count": 32,
+              "mse": 4.5,
+              "rmse": 2.1213203435596424,
+              "max_abs_error": 3,
+              "psnr_db": 41.59867847092567
+            },
+            {
+              "mip": 10,
+              "width": 2,
+              "height": 2,
+              "channels_compared": [
+                0,
+                1
+              ],
+              "sample_count": 8,
+              "mse": 4.5,
+              "rmse": 2.1213203435596424,
+              "max_abs_error": 3,
+              "psnr_db": 41.59867847092567
+            },
+            {
+              "mip": 11,
+              "width": 1,
+              "height": 1,
+              "channels_compared": [
+                0,
+                1
+              ],
+              "sample_count": 2,
+              "mse": 4.5,
+              "rmse": 2.1213203435596424,
+              "max_abs_error": 3,
+              "psnr_db": 41.59867847092567
+            }
+          ]
+        }
+      },
+      "matches_timed_outputs_per_host": {
+        "local": {
+          "rust": true,
+          "historical_directxtex": true
+        },
+        "hestia": {
+          "rust": true,
+          "historical_directxtex": true
+        }
+      },
+      "comparison": {
+        "best_full_chain_output": "Rust",
+        "rust_minus_cpp_full_chain_psnr_db": 10.871821690844044
+      },
+      "normal_map_angular_error_vs_source": {
+        "rust": {
+          "reference": "Decode source RG as XY in [-1,1], reconstruct Z=sqrt(max(0,1-X^2-Y^2)) (radially clamp XY outside the unit circle), normalize; recursively 2x2-average and renormalize each mip.",
+          "output_decode": "Decode BC5 to RG and apply the same XY-to-unit-normal reconstruction.",
+          "full_mip_chain": {
+            "sample_count": 5592405,
+            "mean_degrees": 0.7065273523330688,
+            "rms_degrees": 1.098281741142273,
+            "p95_degrees": 1.9161187410354614,
+            "max_degrees": 9.22999095916748
+          },
+          "per_mip": [
+            {
+              "mip": 0,
+              "width": 2048,
+              "height": 2048,
+              "mean_degrees": 0.6579865217208862,
+              "rms_degrees": 0.9804217219352722,
+              "p95_degrees": 1.7763006687164307,
+              "max_degrees": 8.28967571258545
+            },
+            {
+              "mip": 1,
+              "width": 1024,
+              "height": 1024,
+              "mean_degrees": 0.6399537920951843,
+              "rms_degrees": 0.9925944805145264,
+              "p95_degrees": 1.9814953804016113,
+              "max_degrees": 6.84893798828125
+            },
+            {
+              "mip": 2,
+              "width": 512,
+              "height": 512,
+              "mean_degrees": 1.2291102409362793,
+              "rms_degrees": 1.8050920963287354,
+              "p95_degrees": 4.317562580108643,
+              "max_degrees": 7.312172889709473
+            },
+            {
+              "mip": 3,
+              "width": 256,
+              "height": 256,
+              "mean_degrees": 2.0730953216552734,
+              "rms_degrees": 2.8925511837005615,
+              "p95_degrees": 6.120804309844971,
+              "max_degrees": 9.22999095916748
+            },
+            {
+              "mip": 4,
+              "width": 128,
+              "height": 128,
+              "mean_degrees": 1.92148756980896,
+              "rms_degrees": 2.306583881378174,
+              "p95_degrees": 3.6670358180999756,
+              "max_degrees": 4.212264537811279
+            },
+            {
+              "mip": 5,
+              "width": 64,
+              "height": 64,
+              "mean_degrees": 6.077330589294434,
+              "rms_degrees": 6.182462215423584,
+              "p95_degrees": 8.18230152130127,
+              "max_degrees": 8.18230152130127
+            },
+            {
+              "mip": 6,
+              "width": 32,
+              "height": 32,
+              "mean_degrees": 5.68548059463501,
+              "rms_degrees": 5.818360328674316,
+              "p95_degrees": 7.381423473358154,
+              "max_degrees": 7.381423473358154
+            },
+            {
+              "mip": 7,
+              "width": 16,
+              "height": 16,
+              "mean_degrees": 0.2601962387561798,
+              "rms_degrees": 0.2601962983608246,
+              "p95_degrees": 0.2601962685585022,
+              "max_degrees": 0.2601962685585022
+            },
+            {
+              "mip": 8,
+              "width": 8,
+              "height": 8,
+              "mean_degrees": 0.2601962387561798,
+              "rms_degrees": 0.2601962983608246,
+              "p95_degrees": 0.2601962685585022,
+              "max_degrees": 0.2601962685585022
+            },
+            {
+              "mip": 9,
+              "width": 4,
+              "height": 4,
+              "mean_degrees": 0.2601962685585022,
+              "rms_degrees": 0.2601962685585022,
+              "p95_degrees": 0.2601962685585022,
+              "max_degrees": 0.2601962685585022
+            },
+            {
+              "mip": 10,
+              "width": 2,
+              "height": 2,
+              "mean_degrees": 0.2601962685585022,
+              "rms_degrees": 0.2601962685585022,
+              "p95_degrees": 0.2601962685585022,
+              "max_degrees": 0.2601962685585022
+            },
+            {
+              "mip": 11,
+              "width": 1,
+              "height": 1,
+              "mean_degrees": 0.2601962685585022,
+              "rms_degrees": 0.2601962685585022,
+              "p95_degrees": 0.2601962685585022,
+              "max_degrees": 0.2601962685585022
+            }
+          ]
+        },
+        "historical_directxtex": {
+          "reference": "Decode source RG as XY in [-1,1], reconstruct Z=sqrt(max(0,1-X^2-Y^2)) (radially clamp XY outside the unit circle), normalize; recursively 2x2-average and renormalize each mip.",
+          "output_decode": "Decode BC5 to RG and apply the same XY-to-unit-normal reconstruction.",
+          "full_mip_chain": {
+            "sample_count": 5592405,
+            "mean_degrees": 1.2599997520446777,
+            "rms_degrees": 3.055684804916382,
+            "p95_degrees": 4.219975471496582,
+            "max_degrees": 68.9951171875
+          },
+          "per_mip": [
+            {
+              "mip": 0,
+              "width": 2048,
+              "height": 2048,
+              "mean_degrees": 0.6951237916946411,
+              "rms_degrees": 1.0319877862930298,
+              "p95_degrees": 1.9365397691726685,
+              "max_degrees": 6.422388076782227
+            },
+            {
+              "mip": 1,
+              "width": 1024,
+              "height": 1024,
+              "mean_degrees": 1.565870761871338,
+              "rms_degrees": 2.066638231277466,
+              "p95_degrees": 3.9709880352020264,
+              "max_degrees": 13.466914176940918
+            },
+            {
+              "mip": 2,
+              "width": 512,
+              "height": 512,
+              "mean_degrees": 4.4812092781066895,
+              "rms_degrees": 5.526031970977783,
+              "p95_degrees": 9.733467102050781,
+              "max_degrees": 21.587852478027344
+            },
+            {
+              "mip": 3,
+              "width": 256,
+              "height": 256,
+              "mean_degrees": 10.522239685058594,
+              "rms_degrees": 12.271286964416504,
+              "p95_degrees": 24.06621551513672,
+              "max_degrees": 36.74281692504883
+            },
+            {
+              "mip": 4,
+              "width": 128,
+              "height": 128,
+              "mean_degrees": 22.556652069091797,
+              "rms_degrees": 26.031780242919922,
+              "p95_degrees": 47.60311508178711,
+              "max_degrees": 55.38177490234375
+            },
+            {
+              "mip": 5,
+              "width": 64,
+              "height": 64,
+              "mean_degrees": 45.23418426513672,
+              "rms_degrees": 48.50125503540039,
+              "p95_degrees": 68.9951171875,
+              "max_degrees": 68.9951171875
+            },
+            {
+              "mip": 6,
+              "width": 32,
+              "height": 32,
+              "mean_degrees": 67.45076751708984,
+              "rms_degrees": 67.45081329345703,
+              "p95_degrees": 67.56446838378906,
+              "max_degrees": 67.56446838378906
+            },
+            {
+              "mip": 7,
+              "width": 16,
+              "height": 16,
+              "mean_degrees": 2.0816824436187744,
+              "rms_degrees": 2.0816829204559326,
+              "p95_degrees": 2.0816826820373535,
+              "max_degrees": 2.0816826820373535
+            },
+            {
+              "mip": 8,
+              "width": 8,
+              "height": 8,
+              "mean_degrees": 2.0816824436187744,
+              "rms_degrees": 2.0816826820373535,
+              "p95_degrees": 2.0816826820373535,
+              "max_degrees": 2.0816826820373535
+            },
+            {
+              "mip": 9,
+              "width": 4,
+              "height": 4,
+              "mean_degrees": 2.0816826820373535,
+              "rms_degrees": 2.0816826820373535,
+              "p95_degrees": 2.0816826820373535,
+              "max_degrees": 2.0816826820373535
+            },
+            {
+              "mip": 10,
+              "width": 2,
+              "height": 2,
+              "mean_degrees": 2.0816826820373535,
+              "rms_degrees": 2.0816826820373535,
+              "p95_degrees": 2.0816826820373535,
+              "max_degrees": 2.0816826820373535
+            },
+            {
+              "mip": 11,
+              "width": 1,
+              "height": 1,
+              "mean_degrees": 2.0816826820373535,
+              "rms_degrees": 2.0816826820373535,
+              "p95_degrees": 2.0816826820373535,
+              "max_degrees": 2.0816826820373535
+            }
+          ]
+        },
+        "best_full_chain_mean_angle": "Rust",
+        "best_full_chain_rms_angle": "Rust"
+      }
+    }
+  }
+}
