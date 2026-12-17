@@ -19,7 +19,7 @@ The ratios compare Rust with the historical C++ bethutil implementation. A ratio
 
 Source-error ratio is the historical C++ full-chain RMSE divided by Rust full-chain RMSE against the same per-workload reference; the channels scored are those represented by the target format. The BC1/BC3 rows use the tuned Rust `Balanced` settings. BC7 uses `Fast`, while BC4/BC5 use `Quality`; these code paths are unchanged by the BC1/BC3 tuning. BC5's normal-vector angular comparison also favors Rust: mean error is 1.77× lower, RMS error 2.78× lower, and 95th-percentile error 2.20× lower.
 
-The BC1/BC3 references are produced by running the same DDS input through the Rust pipeline to RGBA8 with matching dimensions and mip settings. BC7/BC4/BC5 use an uncompressed source-derived mip reference. Each C++/Rust pair uses the same reference; quality ratios are per-workload comparisons, not a cross-format perceptual ranking. The larger BC4 ratio is specific to the controlled heightmap fixture and should not be generalized to arbitrary assets.
+The BC1/BC3 references are produced by running the same DDS input through the Rust pipeline to RGBA8 with matching dimensions and mip settings. BC7/BC4/BC5 use an uncompressed source-derived mip reference. Each C++/Rust pair uses the same reference; quality ratios are per-workload comparisons, not a cross-format perceptual ranking. The BC7/BC4/BC5 quality scoring was performed separately, and its output hashes match the Hestia timed outputs. The larger BC4 ratio is specific to the controlled heightmap fixture and should not be generalized to arbitrary assets.
 
 ## Method
 
