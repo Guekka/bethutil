@@ -99,7 +99,7 @@ if(WIN32)
   set(RUST_TEXTURE_LIBRARY "${RUST_TARGET_DIR}/release/bethutil.lib")
   set(BETHUTIL_RUST_TEXTURE_LIBRARY_FILE "bethutil.lib")
   set(BETHUTIL_RUST_TEXTURE_LINK_LIBRARIES
-      "advapi32;bcrypt;dbghelp;ntdll;userenv;ws2_32")
+      "advapi32;bcrypt;dbghelp;ntdll;synchronization;userenv;ws2_32")
 else()
   set(RUST_TEXTURE_LIBRARY "${RUST_TARGET_DIR}/release/libbethutil.a")
   set(BETHUTIL_RUST_TEXTURE_LIBRARY_FILE "libbethutil.a")
