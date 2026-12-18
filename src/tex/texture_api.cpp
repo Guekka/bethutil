@@ -65,26 +65,26 @@ auto process_texture(const std::filesystem::path &relative_path,
                      const Settings &settings,
                      const ProcessMode mode) -> tl::expected<ProcessResult, std::string>
 {
-    const auto path = relative_path.u8string();
+    const auto path         = relative_path.u8string();
     auto landscape_textures = std::vector<BtuTexSlice>{};
     landscape_textures.reserve(settings.landscape_textures.size());
     for (const auto &landscape : settings.landscape_textures)
         landscape_textures.push_back(
             {reinterpret_cast<const std::uint8_t *>(landscape.data()), landscape.size()});
 
-    auto options    = BtuTexOptions{
-           .game        = ffi_slice(game_name(settings.game)),
-           .compress    = static_cast<std::uint8_t>(settings.compress),
-           .mipmaps     = static_cast<std::uint8_t>(settings.mipmaps),
-           .resize_kind = {},
-           .width       = 0,
-           .height      = 0,
-           .ratio       = 0,
-           .min_width   = 0,
-           .min_height  = 0,
-           .landscape_textures     = landscape_textures.data(),
-           .landscape_textures_len = landscape_textures.size(),
-           .mode        = ffi_slice(mode_name(mode)),
+    auto options = BtuTexOptions{
+        .game                   = ffi_slice(game_name(settings.game)),
+        .compress               = static_cast<std::uint8_t>(settings.compress),
+        .mipmaps                = static_cast<std::uint8_t>(settings.mipmaps),
+        .resize_kind            = {},
+        .width                  = 0,
+        .height                 = 0,
+        .ratio                  = 0,
+        .min_width              = 0,
+        .min_height             = 0,
+        .landscape_textures     = landscape_textures.data(),
+        .landscape_textures_len = landscape_textures.size(),
+        .mode                   = ffi_slice(mode_name(mode)),
     };
 
     if (std::holds_alternative<ResizeRatio>(settings.resize))

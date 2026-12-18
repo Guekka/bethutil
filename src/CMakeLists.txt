@@ -91,7 +91,8 @@ if(WIN32)
 else()
   set(RUST_TEXTURE_LIBRARY "${RUST_TARGET_DIR}/release/libbethutil.a")
   set(BETHUTIL_RUST_TEXTURE_LIBRARY_FILE "libbethutil.a")
-  set(BETHUTIL_RUST_TEXTURE_LINK_LIBRARIES "Threads::Threads;${CMAKE_DL_LIBS};m;rt")
+  set(BETHUTIL_RUST_TEXTURE_LINK_LIBRARIES
+      "Threads::Threads;${CMAKE_DL_LIBS};m;rt")
 endif()
 
 add_custom_command(
