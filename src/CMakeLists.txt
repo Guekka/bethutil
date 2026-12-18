@@ -86,8 +86,11 @@ if(NOT _cargo_home)
     set(_cargo_home "$ENV{HOME}/.cargo")
   endif()
 endif()
-find_program(CARGO_EXECUTABLE NAMES cargo HINTS "${_cargo_home}/bin" REQUIRED
-             NO_CMAKE_FIND_ROOT_PATH)
+find_program(
+  CARGO_EXECUTABLE
+  NAMES cargo
+  HINTS "${_cargo_home}/bin" REQUIRED
+  NO_CMAKE_FIND_ROOT_PATH)
 set(RUST_DIR "${ROOT_DIR}/rust/bethutil")
 set(RUST_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/rust-target")
 file(GLOB_RECURSE RUST_SOURCE_FILES CONFIGURE_DEPENDS "${RUST_DIR}/src/*.rs")
