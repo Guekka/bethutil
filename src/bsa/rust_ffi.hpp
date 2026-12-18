@@ -15,12 +15,12 @@ namespace btu::bsa::detail::ffi {
 
 enum class ArchiveVersion : std::uint32_t
 {
-    Tes3 = 0,
-    Tes4 = 1,
-    Fo3 = 2,
-    Tes5 = 3,
-    Sse = 4,
-    Fo4 = 5,
+    Tes3      = 0,
+    Tes4      = 1,
+    Fo3       = 2,
+    Tes5      = 3,
+    Sse       = 4,
+    Fo4       = 5,
     Starfield = 6,
 };
 
@@ -32,28 +32,28 @@ enum class ArchiveType : std::uint32_t
 
 enum class ArchiveError : std::uint32_t
 {
-    None = 0,
+    None          = 0,
     UnknownFormat = 1,
-    FailedToRead = 2,
-    Unsupported = 3,
-    Panic = 4,
+    FailedToRead  = 2,
+    Unsupported   = 3,
+    Panic         = 4,
 };
 
 enum class ArchiveTransformError : std::uint32_t
 {
-    None = 0,
+    None          = 0,
     FailedToWrite = 1,
-    FailedToRead = 2,
-    Callback = 3,
-    Cancelled = 4,
-    Panic = 5,
+    FailedToRead  = 2,
+    Callback      = 3,
+    Cancelled     = 4,
+    Panic         = 5,
 };
 
 enum class TransformFileStatus : std::uint8_t
 {
-    Failed = 0,
+    Failed    = 0,
     Unchanged = 1,
-    Replaced = 2,
+    Replaced  = 2,
     Cancelled = 3,
 };
 
@@ -101,11 +101,8 @@ struct FileContentAccess
     auto (*replace)(void *, ByteSlice) noexcept -> std::uint8_t;
 };
 
-using TransformFileCallback = TransformFileStatus (*)(void *,
-                                                      std::uint8_t,
-                                                      ByteSlice,
-                                                      ByteSlice,
-                                                      FileContentAccess) noexcept;
+using TransformFileCallback = TransformFileStatus (*)(
+    void *, std::uint8_t, ByteSlice, ByteSlice, FileContentAccess) noexcept;
 
 struct ArchiveTransformResult
 {
@@ -143,9 +140,9 @@ struct PackSettings
 
 enum class PackNextStatus : std::uint32_t
 {
-    End = 0,
+    End     = 0,
     Archive = 1,
-    Error = 2,
+    Error   = 2,
 };
 
 struct PackNextResult
@@ -166,11 +163,11 @@ struct PackPreviewOutput
 
 enum class UnpackError : std::uint32_t
 {
-    None = 0,
-    FailedToReadArchive = 1,
-    FailedToWriteFile = 2,
+    None                  = 0,
+    FailedToReadArchive   = 1,
+    FailedToWriteFile     = 2,
     FailedToRemoveArchive = 3,
-    Panic = 4,
+    Panic                 = 4,
 };
 
 struct UnpackOptions
@@ -201,25 +198,26 @@ inline auto bytes(const std::u8string_view value) noexcept -> ByteSlice
     return {reinterpret_cast<const std::uint8_t *>(value.data()), value.size()};
 }
 
-extern "C" {
-auto bethutil_bsa_archive_open(NativePath path) noexcept -> ArchiveOpenResult;
-auto bethutil_bsa_archive_transform(BsaArchive *archive,
-                                    ArchiveVersion target_version,
-                                    TransformFileCallback transform_file,
-                                    void *context) noexcept -> ArchiveTransformResult;
-auto bethutil_bsa_archive_write_path(BsaArchive *archive,
-                                     ArchiveType archive_type,
-                                     NativePath path) noexcept -> std::uint8_t;
-void bethutil_bsa_archive_free(BsaArchive *archive) noexcept;
-void bethutil_bsa_buffer_free(Buffer buffer) noexcept;
+extern "C"
+{
+    auto bethutil_bsa_archive_open(NativePath path) noexcept -> ArchiveOpenResult;
+    auto bethutil_bsa_archive_transform(BsaArchive *archive,
+                                        ArchiveVersion target_version,
+                                        TransformFileCallback transform_file,
+                                        void *context) noexcept -> ArchiveTransformResult;
+    auto bethutil_bsa_archive_write_path(BsaArchive *archive,
+                                         ArchiveType archive_type,
+                                         NativePath path) noexcept -> std::uint8_t;
+    void bethutil_bsa_archive_free(BsaArchive *archive) noexcept;
+    void bethutil_bsa_buffer_free(Buffer buffer) noexcept;
 
-auto bethutil_bsa_pack_create(const PackSettings *settings) noexcept -> BsaPacker *;
-auto bethutil_bsa_pack_next(BsaPacker *packer) noexcept -> PackNextResult;
-void bethutil_bsa_pack_free(BsaPacker *packer) noexcept;
-auto bethutil_bsa_pack_preview(const PackSettings *settings, PackPreviewOutput *output) noexcept
-    -> std::uint8_t;
+    auto bethutil_bsa_pack_create(const PackSettings *settings) noexcept -> BsaPacker *;
+    auto bethutil_bsa_pack_next(BsaPacker *packer) noexcept -> PackNextResult;
+    void bethutil_bsa_pack_free(BsaPacker *packer) noexcept;
+    auto bethutil_bsa_pack_preview(const PackSettings *settings,
+                                   PackPreviewOutput *output) noexcept -> std::uint8_t;
 
-auto bethutil_bsa_unpack(const UnpackOptions *options) noexcept -> UnpackError;
+    auto bethutil_bsa_unpack(const UnpackOptions *options) noexcept -> UnpackError;
 }
 
 } // namespace btu::bsa::detail::ffi
@@ -235,8 +233,8 @@ struct RustArchiveAccess
     [[nodiscard]] static auto paths(ffi::Buffer file_paths) noexcept
         -> std::optional<std::vector<std::string>>;
     [[nodiscard]] static auto transform(Archive &archive,
-                                       ArchiveVersion target_version,
-                                       ffi::TransformFileCallback transform_file,
-                                       void *context) noexcept -> tl::expected<bool, common::Error>;
+                                        ArchiveVersion target_version,
+                                        ffi::TransformFileCallback transform_file,
+                                        void *context) noexcept -> tl::expected<bool, common::Error>;
 };
 } // namespace btu::bsa::detail

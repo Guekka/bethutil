@@ -46,8 +46,7 @@ struct NameView
     return std::nullopt;
 }
 
-[[nodiscard]] auto to_ffi_version(const ArchiveVersion version) noexcept
-    -> std::optional<ffi::ArchiveVersion>
+[[nodiscard]] auto to_ffi_version(const ArchiveVersion version) noexcept -> std::optional<ffi::ArchiveVersion>
 {
     switch (version)
     {
@@ -91,23 +90,21 @@ struct NameView
     return Error(BsaErr::FailedToReadArchive);
 }
 
-[[nodiscard]] auto as_string_view(const std::span<const std::uint8_t> bytes) noexcept
-    -> std::string_view
+[[nodiscard]] auto as_string_view(const std::span<const std::uint8_t> bytes) noexcept -> std::string_view
 {
     if (bytes.empty())
         return {};
     return {reinterpret_cast<const char *>(bytes.data()), bytes.size()};
 }
 
-[[nodiscard]] auto decode_archive_paths(const ffi::Buffer buffer)
-    -> std::optional<std::vector<std::string>>
+[[nodiscard]] auto decode_archive_paths(const ffi::Buffer buffer) -> std::optional<std::vector<std::string>>
 {
     if (buffer.len != 0 && buffer.data == nullptr)
         return std::nullopt;
 
-    const auto bytes = buffer.len == 0 ? std::span<const std::uint8_t>{}
-                                       : std::span<const std::uint8_t>{buffer.data, buffer.len};
-    auto offset = std::size_t{};
+    const auto bytes    = buffer.len == 0 ? std::span<const std::uint8_t>{}
+                                          : std::span<const std::uint8_t>{buffer.data, buffer.len};
+    auto offset         = std::size_t{};
     const auto read_u32 = [&]() -> std::optional<std::uint32_t> {
         if (bytes.size() - offset < sizeof(std::uint32_t))
             return std::nullopt;
@@ -130,24 +127,21 @@ struct NameView
     auto paths = std::vector<std::string>{};
     while (offset < bytes.size())
     {
-        const auto style = bytes[offset++];
+        const auto style  = bytes[offset++];
         const auto parent = read_component();
-        const auto name = read_component();
+        const auto name   = read_component();
         if (!parent || !name)
             return std::nullopt;
 
         auto relative_path = [&] {
             switch (style)
             {
-                case 0:
-                    return virtual_to_local_path(NameView{as_string_view(*name)});
+                case 0: return virtual_to_local_path(NameView{as_string_view(*name)});
                 case 1:
                     return virtual_to_local_path(NameView{as_string_view(*parent)},
-                                                  NameView{as_string_view(*name)});
-                case 2:
-                    return std::u8string(reinterpret_cast<const char8_t *>(name->data()), name->size());
-                default:
-                    return std::u8string{};
+                                                 NameView{as_string_view(*name)});
+                case 2: return std::u8string(reinterpret_cast<const char8_t *>(name->data()), name->size());
+                default: return std::u8string{};
             }
         }();
         if (style > 2 || relative_path.empty())
@@ -182,7 +176,7 @@ struct NameView
         return tl::make_unexpected(archive_read_error(opened.error));
     }
 
-    const auto version = from_ffi_version(opened.version);
+    const auto version      = from_ffi_version(opened.version);
     const auto archive_type = from_ffi_type(opened.archive_type);
     if (!version || !archive_type)
     {
@@ -191,8 +185,11 @@ struct NameView
         return tl::make_unexpected(Error(BsaErr::FailedToReadArchive));
     }
 
-    auto archive = detail::RustArchiveAccess::adopt(
-        opened.archive, *version, *archive_type, opened.file_size, opened.file_paths);
+    auto archive = detail::RustArchiveAccess::adopt(opened.archive,
+                                                    *version,
+                                                    *archive_type,
+                                                    opened.file_size,
+                                                    opened.file_paths);
     if (!archive)
         return tl::make_unexpected(Error(BsaErr::FailedToReadArchive));
     return std::move(*archive);
@@ -202,8 +199,7 @@ struct NameView
 
 namespace detail {
 
-auto RustArchiveAccess::paths(const ffi::Buffer file_paths) noexcept
-    -> std::optional<std::vector<std::string>>
+auto RustArchiveAccess::paths(const ffi::Buffer file_paths) noexcept -> std::optional<std::vector<std::string>>
 {
     struct BufferRelease
     {
@@ -235,18 +231,15 @@ auto RustArchiveAccess::adopt(ffi::BsaArchive *handle,
     {
         ffi::BsaArchive *value;
         ~ArchiveRelease() { ffi::bethutil_bsa_archive_free(value); }
-        [[nodiscard]] auto release() noexcept -> ffi::BsaArchive *
-        {
-            return std::exchange(value, nullptr);
-        }
+        [[nodiscard]] auto release() noexcept -> ffi::BsaArchive * { return std::exchange(value, nullptr); }
     } archive_release{handle};
 
     auto files = paths(file_paths);
     if (!files)
         return std::nullopt;
     const auto max_size = static_cast<std::uint64_t>(std::numeric_limits<std::size_t>::max());
-    const auto size = file_size > max_size ? std::numeric_limits<std::size_t>::max()
-                                           : static_cast<std::size_t>(file_size);
+    const auto size     = file_size > max_size ? std::numeric_limits<std::size_t>::max()
+                                               : static_cast<std::size_t>(file_size);
     return Archive(archive_release.release(), version, type, size, std::move(*files));
 }
 
@@ -267,7 +260,7 @@ auto RustArchiveAccess::transform(Archive &archive,
     switch (result.error)
     {
         case ffi::ArchiveTransformError::None:
-            archive.version_ = target_version;
+            archive.version_   = target_version;
             archive.file_size_ = result.file_size > std::numeric_limits<std::size_t>::max()
                                      ? std::numeric_limits<std::size_t>::max()
                                      : static_cast<std::size_t>(result.file_size);
@@ -315,10 +308,10 @@ auto Archive::operator=(Archive &&other) noexcept -> Archive &
 
     ffi::bethutil_bsa_archive_free(static_cast<ffi::BsaArchive *>(rust_archive_));
     rust_archive_ = std::exchange(other.rust_archive_, nullptr);
-    version_ = other.version_;
-    type_ = other.type_;
-    file_size_ = other.file_size_;
-    files_ = std::move(other.files_);
+    version_      = other.version_;
+    type_         = other.type_;
+    file_size_    = other.file_size_;
+    files_        = std::move(other.files_);
     return *this;
 }
 

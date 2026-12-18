@@ -23,7 +23,7 @@ struct AllowedPaths
         for (std::size_t i = 0; i < source.size(); ++i)
         {
             const auto &allowed = source[i];
-            auto &dirs = directories[i];
+            auto &dirs          = directories[i];
             dirs.reserve(allowed.directories.size());
             for (const auto &directory : allowed.directories)
                 dirs.push_back(detail::ffi::bytes(directory));
@@ -122,9 +122,8 @@ struct PackInput
         settings.texture_files_len        = texture.paths.size();
         settings.incompressible_files     = incompressible.paths.data();
         settings.incompressible_files_len = incompressible.paths.size();
-        settings.allow_file               = source.allow_file_pred && *source.allow_file_pred
-                                                ? allow_file_callback
-                                                : nullptr;
+        settings.allow_file    = source.allow_file_pred && *source.allow_file_pred ? allow_file_callback
+                                                                                   : nullptr;
         settings.allow_context = callback_context;
     }
 };
@@ -151,8 +150,7 @@ struct PackerOwner
     return std::nullopt;
 }
 
-[[nodiscard]] auto from_ffi_type(const detail::ffi::ArchiveType type) noexcept
-    -> std::optional<ArchiveType>
+[[nodiscard]] auto from_ffi_type(const detail::ffi::ArchiveType type) noexcept -> std::optional<ArchiveType>
 {
     switch (type)
     {
@@ -200,7 +198,7 @@ auto list_pack_preview(const PackSettings &settings) noexcept -> PackPreview
         };
 
         auto standard_files = get_paths(output.standard_files);
-        auto texture_files = get_paths(output.texture_files);
+        auto texture_files  = get_paths(output.texture_files);
         if (!standard_files || !texture_files)
             return {};
 
@@ -241,7 +239,7 @@ auto pack(PackSettings settings) noexcept -> flux::generator<Archive &&>
         }
 
         const auto version = from_ffi_version(next.version);
-        const auto type = from_ffi_type(next.archive_type);
+        const auto type    = from_ffi_type(next.archive_type);
         if (!version || !type)
         {
             detail::ffi::bethutil_bsa_archive_free(next.archive);
@@ -249,8 +247,11 @@ auto pack(PackSettings settings) noexcept -> flux::generator<Archive &&>
             co_return;
         }
 
-        auto archive = detail::RustArchiveAccess::adopt(
-            next.archive, *version, *type, next.file_size, next.file_paths);
+        auto archive = detail::RustArchiveAccess::adopt(next.archive,
+                                                        *version,
+                                                        *type,
+                                                        next.file_size,
+                                                        next.file_paths);
         if (!archive)
             co_return;
         co_yield std::move(*archive);

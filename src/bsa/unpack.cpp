@@ -1,7 +1,7 @@
 #include "btu/bsa/unpack.hpp"
 
-#include "rust_ffi.hpp"
 #include "btu/bsa/error_code.hpp"
+#include "rust_ffi.hpp"
 
 namespace btu::bsa {
 auto unpack(UnpackSettings settings) noexcept -> tl::expected<void, common::Error>
@@ -24,8 +24,7 @@ auto unpack(UnpackSettings settings) noexcept -> tl::expected<void, common::Erro
             return tl::make_unexpected(common::Error(BsaErr::FailedToWriteFile));
         case detail::ffi::UnpackError::FailedToRemoveArchive:
             return tl::make_unexpected(common::Error(BsaErr::FailedToRemoveArchive));
-        case detail::ffi::UnpackError::Panic:
-            return tl::make_unexpected(common::Error(BsaErr::Unknown));
+        case detail::ffi::UnpackError::Panic: return tl::make_unexpected(common::Error(BsaErr::Unknown));
     }
     return tl::make_unexpected(common::Error(BsaErr::Unknown));
 }

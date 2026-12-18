@@ -5,10 +5,10 @@
 
 #include "btu/modmanager/mod_folder.hpp"
 
+#include "../bsa/rust_ffi.hpp"
 #include "btu/bsa/archive.hpp"
 #include "btu/bsa/error_code.hpp"
 #include "btu/common/filesystem.hpp"
-#include "../bsa/rust_ffi.hpp"
 
 #include <flux.hpp>
 
@@ -172,8 +172,7 @@ struct ArchiveNameView
     [[nodiscard]] auto name() const noexcept -> std::string_view { return value; }
 };
 
-[[nodiscard]] auto as_string_view(const bsa::detail::ffi::ByteSlice bytes) noexcept
-    -> std::string_view
+[[nodiscard]] auto as_string_view(const bsa::detail::ffi::ByteSlice bytes) noexcept -> std::string_view
 {
     if (bytes.len == 0)
         return {};
@@ -182,22 +181,17 @@ struct ArchiveNameView
 
 [[nodiscard]] auto archive_relative_path(const std::uint8_t style,
                                          const bsa::detail::ffi::ByteSlice parent,
-                                         const bsa::detail::ffi::ByteSlice name)
-    -> std::optional<Path>
+                                         const bsa::detail::ffi::ByteSlice name) -> std::optional<Path>
 {
     std::u8string path;
     switch (style)
     {
-        case 0:
-            path = bsa::virtual_to_local_path(ArchiveNameView{as_string_view(name)});
-            break;
+        case 0: path = bsa::virtual_to_local_path(ArchiveNameView{as_string_view(name)}); break;
         case 1:
             path = bsa::virtual_to_local_path(ArchiveNameView{as_string_view(parent)},
                                               ArchiveNameView{as_string_view(name)});
             break;
-        case 2:
-            path = std::u8string(reinterpret_cast<const char8_t *>(name.data), name.len);
-            break;
+        case 2: path = std::u8string(reinterpret_cast<const char8_t *>(name.data), name.len); break;
         default: return std::nullopt;
     }
     return Path(path);
@@ -248,8 +242,9 @@ extern "C" auto transform_archive_entry(void *opaque,
         if (!transformed)
             return Status::Unchanged;
 
-        const auto bytes = bsa::detail::ffi::ByteSlice{
-            reinterpret_cast<const std::uint8_t *>(transformed->data()), transformed->size()};
+        const auto bytes = bsa::detail::ffi::ByteSlice{reinterpret_cast<const std::uint8_t *>(
+                                                           transformed->data()),
+                                                       transformed->size()};
         if (content.replace(content.context, bytes) == 0)
         {
             context.transformer.failed_to_read_transformed_file(*relative_path, *transformed);
@@ -284,13 +279,15 @@ void transform_archive_file(const Path &archive_path,
         return;
     }
 
-    auto archive = std::move(*opt_arch);
+    auto archive                = std::move(*opt_arch);
     const auto original_version = archive.version();
     const auto target_version = guess_target_archive_version(archive, bsa_settings).value_or(original_version);
-    auto any_file_changed = std::atomic_bool{};
-    auto context = ArchiveTransformContext{transformer, any_file_changed};
-    const auto transformed = bsa::detail::RustArchiveAccess::transform(
-        archive, target_version, transform_archive_entry, &context);
+    auto any_file_changed  = std::atomic_bool{};
+    auto context           = ArchiveTransformContext{transformer, any_file_changed};
+    const auto transformed = bsa::detail::RustArchiveAccess::transform(archive,
+                                                                       target_version,
+                                                                       transform_archive_entry,
+                                                                       &context);
     if (!transformed)
     {
         if (!transformer.stop_requested())

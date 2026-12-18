@@ -50,10 +50,10 @@ TEST_CASE("Unknown and malformed archives fail with established error codes", "[
     REQUIRE_FALSE(malformed);
     CHECK(malformed.error() == BsaErr::FailedToReadArchive);
 
-    auto xmem_header = std::vector<std::byte>(36);
-    xmem_header[0] = std::byte{static_cast<unsigned char>('B')};
-    xmem_header[1] = std::byte{static_cast<unsigned char>('S')};
-    xmem_header[2] = std::byte{static_cast<unsigned char>('A')};
+    auto xmem_header             = std::vector<std::byte>(36);
+    xmem_header[0]               = std::byte{static_cast<unsigned char>('B')};
+    xmem_header[1]               = std::byte{static_cast<unsigned char>('S')};
+    xmem_header[2]               = std::byte{static_cast<unsigned char>('A')};
     const auto set_little_endian = [&xmem_header](const std::size_t offset, const std::uint32_t value) {
         for (std::size_t index = 0; index < sizeof(value); ++index)
             xmem_header[offset + index] = std::byte{static_cast<unsigned char>(value >> (index * 8))};
@@ -72,20 +72,20 @@ TEST_CASE("BSA facade preserves Unicode paths", "[src]")
 {
     using namespace btu::bsa;
 
-    const auto temp = TempPath(btu::fs::temp_directory_path());
-    const auto input = temp.path() / u8"源目录";
+    const auto temp       = TempPath(btu::fs::temp_directory_path());
+    const auto input      = temp.path() / u8"源目录";
     const auto input_file = input / u8"textures" / u8"雪.png";
-    const auto expected = std::string{"archive payload"};
+    const auto expected   = std::string{"archive payload"};
     btu::fs::create_directories(input_file.parent_path());
     create_file(input_file, expected);
 
     const auto settings = PackSettings{
-        .input_dir = input,
+        .input_dir     = input,
         .game_settings = Settings::get(btu::Game::SLE),
-        .compress = Compression::No,
+        .compress      = Compression::No,
     };
     const auto archive_path = temp.path() / u8"资源.bsa";
-    auto written = size_t{};
+    auto written            = size_t{};
     pack(settings).for_each([&](Archive &&archive) {
         REQUIRE(std::move(archive).write(archive_path));
         ++written;
@@ -104,6 +104,6 @@ TEST_CASE("BSA facade preserves Unicode paths", "[src]")
     const auto output_dir = temp.path() / u8"结果";
     REQUIRE(unpack({.file_path = archive_path, .extract_to_dir = output_dir}));
     const auto output_file = output_dir / u8"textures" / u8"雪.png";
-    const auto extracted = require_expected(btu::common::read_file(output_file));
+    const auto extracted   = require_expected(btu::common::read_file(output_file));
     CHECK(std::string(reinterpret_cast<const char *>(extracted.data()), extracted.size()) == expected);
 }

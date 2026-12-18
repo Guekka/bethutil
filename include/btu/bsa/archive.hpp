@@ -75,22 +75,22 @@ NLOHMANN_JSON_SERIALIZE_ENUM(ArchiveVersion,
 
 enum class TES4ArchiveType : std::uint16_t
 {
-    none = 0,
-    meshes = 1u << 0u,
+    none     = 0,
+    meshes   = 1u << 0u,
     textures = 1u << 1u,
-    menus = 1u << 2u,
-    sounds = 1u << 3u,
-    voices = 1u << 4u,
-    shaders = 1u << 5u,
-    trees = 1u << 6u,
-    fonts = 1u << 7u,
-    misc = 1u << 8u,
+    menus    = 1u << 2u,
+    sounds   = 1u << 3u,
+    voices   = 1u << 4u,
+    shaders  = 1u << 5u,
+    trees    = 1u << 6u,
+    fonts    = 1u << 7u,
+    misc     = 1u << 8u,
 };
 
 class Archive final
 {
 public:
-    Archive(const Archive &) = delete;
+    Archive(const Archive &)                     = delete;
     auto operator=(const Archive &) -> Archive & = delete;
     Archive(Archive &&other) noexcept;
     auto operator=(Archive &&other) noexcept -> Archive &;
