@@ -10,7 +10,13 @@ namespace btu::tex {
 auto Settings::get(const Game game) noexcept -> Settings
 {
     const bool modern_game = game == Game::SSE || game == Game::FO4 || game == Game::Starfield;
-    return Settings{.game = game, .compress = modern_game};
+    return Settings{
+        .game               = game,
+        .compress           = modern_game,
+        .resize             = std::monostate{},
+        .mipmaps            = true,
+        .landscape_textures = {},
+    };
 }
 
 namespace {
