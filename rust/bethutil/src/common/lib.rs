@@ -1,5 +1,7 @@
 #![deny(unused_crate_dependencies)]
 
+mod ffi;
+
 #[path = "mod.rs"]
 pub mod common;
 #[path = "../texture/mod.rs"]
