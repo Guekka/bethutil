@@ -280,3 +280,276 @@ pub unsafe extern "C" fn bethutil_tex_result_free(result: *mut FfiResult) {
     }
     *result = FfiResult::default();
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ffi_slice(value: &'static [u8]) -> FfiSlice {
+        FfiSlice {
+            data: value.as_ptr(),
+            len: value.len(),
+        }
+    }
+
+    fn make_options(game: &'static [u8], mode: &'static [u8], resize: &'static [u8]) -> FfiOptions {
+        FfiOptions {
+            game: ffi_slice(game),
+            compress: 0,
+            mipmaps: 0,
+            resize_kind: ffi_slice(resize),
+            width: 0,
+            height: 0,
+            ratio: 0,
+            min_width: 0,
+            min_height: 0,
+            landscape_textures: ptr::null(),
+            landscape_textures_len: 0,
+            mode: ffi_slice(mode),
+        }
+    }
+
+    fn test_dds() -> Vec<u8> {
+        Texture::create(crate::TextureInfo::new(4, 4, crate::Format::R8G8B8A8_UNORM))
+            .unwrap()
+            .to_bytes()
+            .unwrap()
+    }
+
+    fn buffer_bytes(buffer: FfiBuffer) -> Vec<u8> {
+        if buffer.data.is_null() {
+            return Vec::new();
+        }
+        unsafe { slice::from_raw_parts(buffer.data, buffer.len).to_vec() }
+    }
+
+    #[test]
+    fn validates_games_and_ffi_slices() {
+        for (name, game) in [
+            ("tes3", Game::Tes3),
+            ("tes4", Game::Tes4),
+            ("fnv", Game::Fnv),
+            ("sle", Game::Sle),
+            ("sse", Game::Sse),
+            ("fo4", Game::Fo4),
+            ("starfield", Game::Starfield),
+            ("custom", Game::Custom),
+        ] {
+            assert_eq!(game_from_str(name), Ok(game));
+        }
+        assert!(
+            game_from_str("unknown")
+                .unwrap_err()
+                .contains("unknown texture target game")
+        );
+
+        let bytes = [1, 2, 3];
+        unsafe {
+            assert_eq!(
+                read_slice(FfiSlice {
+                    data: ptr::null(),
+                    len: 0,
+                })
+                .unwrap(),
+                &[] as &[u8]
+            );
+            assert!(
+                read_slice(FfiSlice {
+                    data: ptr::null(),
+                    len: 1,
+                })
+                .is_err()
+            );
+            assert!(
+                read_slice(FfiSlice {
+                    data: ptr::NonNull::<u8>::dangling().as_ptr(),
+                    len: isize::MAX as usize + 1,
+                })
+                .is_err()
+            );
+            assert_eq!(
+                read_slice(FfiSlice {
+                    data: bytes.as_ptr(),
+                    len: bytes.len(),
+                })
+                .unwrap(),
+                bytes
+            );
+            assert_eq!(read_str(ffi_slice(b"valid")).unwrap(), "valid");
+            assert!(read_str(ffi_slice(b"\xff")).is_err());
+        }
+    }
+
+    #[test]
+    fn parses_resize_modes_and_landscape_paths() {
+        let mut options = make_options(b"tes4", b"normal", b"none");
+        assert!(matches!(resize_spec(&options), Ok(ResizeSpec::None)));
+
+        options.resize_kind = ffi_slice(b"ratio");
+        options.ratio = 2;
+        options.min_width = 64;
+        options.min_height = 32;
+        assert!(matches!(resize_spec(&options), Ok(ResizeSpec::Ratio(_))));
+        options.ratio = 0;
+        assert!(resize_spec(&options).is_err());
+
+        options.resize_kind = ffi_slice(b"target");
+        options.width = 16;
+        options.height = 8;
+        assert!(matches!(resize_spec(&options), Ok(ResizeSpec::Target(_))));
+        options.resize_kind = ffi_slice(b"unknown");
+        assert!(resize_spec(&options).is_err());
+
+        assert_eq!(landscape_textures(&options).unwrap(), Vec::new());
+        options.landscape_textures_len = 1;
+        assert!(landscape_textures(&options).is_err());
+        options.landscape_textures = ptr::NonNull::<FfiSlice>::dangling().as_ptr();
+        options.landscape_textures_len = isize::MAX as usize / size_of::<FfiSlice>() + 1;
+        assert!(landscape_textures(&options).is_err());
+
+        let paths = [ffi_slice(b"mods/textures/landscape/mountain.dds")];
+        options.landscape_textures = paths.as_ptr();
+        options.landscape_textures_len = paths.len();
+        assert_eq!(
+            landscape_textures(&options).unwrap()[0].as_str(),
+            "landscape/mountain.dds"
+        );
+    }
+
+    #[test]
+    fn describes_and_processes_texture_steps() {
+        let empty = OptimizationSteps {
+            resize: None,
+            add_transparent_alpha: false,
+            mipmaps: false,
+            best_format: crate::Format::R8G8B8A8_UNORM,
+            convert: false,
+        };
+        assert!(is_empty(&empty));
+        assert_eq!(describe_steps(&empty), "");
+
+        let all_steps = OptimizationSteps {
+            resize: Some(Dimension { w: 2, h: 1 }),
+            add_transparent_alpha: true,
+            mipmaps: true,
+            best_format: crate::Format::BC1_UNORM,
+            convert: true,
+        };
+        assert!(!is_empty(&all_steps));
+        let description = describe_steps(&all_steps);
+        assert!(description.contains("convert to"));
+        assert!(description.contains("generate mipmaps"));
+        assert!(description.contains("add transparent alpha"));
+        assert!(description.contains("resize to 2x1"));
+
+        let data = test_dds();
+        let options = make_options(b"tes4", b"normal", b"none");
+        let output = process("textures/test.dds", &data, &options).unwrap();
+        assert_eq!(output.status, "no_work");
+        assert_eq!(output.data, Vec::new());
+
+        let mut options = make_options(b"tes4", b"dry_run", b"target");
+        options.width = 2;
+        options.height = 2;
+        let output = process("textures/test.dds", &data, &options).unwrap();
+        assert_eq!(output.status, "dry_run");
+        assert_eq!(output.data, Vec::new());
+        assert!(output.steps.contains("resize to 2x2"));
+
+        let mut options = make_options(b"tes4", b"normal", b"target");
+        options.width = 2;
+        options.height = 2;
+        let output = process("textures/test.dds", &data, &options).unwrap();
+        assert_eq!(output.status, "processed");
+        assert_ne!(output.data, Vec::new());
+
+        assert!(
+            process(
+                "textures/test.dds",
+                &data,
+                &make_options(b"tes4", b"invalid", b"none")
+            )
+            .is_err()
+        );
+        assert!(
+            process(
+                "textures/test.dds",
+                &data,
+                &make_options(b"invalid", b"normal", b"none")
+            )
+            .is_err()
+        );
+        assert!(
+            process(
+                "textures/test.dds",
+                b"not a DDS",
+                &make_options(b"tes4", b"normal", b"none")
+            )
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn ffi_exports_initialize_error_and_free_results() {
+        let options = make_options(b"tes4", b"normal", b"none");
+        let data = test_dds();
+        let mut result = FfiResult::default();
+
+        assert_eq!(
+            unsafe {
+                bethutil_tex_process(
+                    ffi_slice(b"textures/test.dds"),
+                    FfiSlice {
+                        data: data.as_ptr(),
+                        len: data.len(),
+                    },
+                    &raw const options,
+                    &raw mut result,
+                )
+            },
+            1
+        );
+        assert_eq!(buffer_bytes(result.status), b"no_work");
+        unsafe { bethutil_tex_result_free(&raw mut result) };
+        assert!(result.status.data.is_null());
+
+        assert_eq!(
+            unsafe {
+                bethutil_tex_process(
+                    ffi_slice(b"textures/test.dds"),
+                    ffi_slice(b"bad DDS"),
+                    &raw const options,
+                    &raw mut result,
+                )
+            },
+            1
+        );
+        assert_eq!(buffer_bytes(result.status), b"error");
+        assert_ne!(buffer_bytes(result.error), Vec::new());
+        unsafe { bethutil_tex_result_free(&raw mut result) };
+
+        assert_eq!(
+            unsafe {
+                bethutil_tex_process(
+                    ffi_slice(b"textures/test.dds"),
+                    ffi_slice(b""),
+                    ptr::null(),
+                    &raw mut result,
+                )
+            },
+            0
+        );
+        assert_eq!(
+            unsafe {
+                bethutil_tex_process(
+                    ffi_slice(b"textures/test.dds"),
+                    ffi_slice(b""),
+                    &raw const options,
+                    ptr::null_mut(),
+                )
+            },
+            0
+        );
+        unsafe { bethutil_tex_result_free(ptr::null_mut()) };
+    }
+}

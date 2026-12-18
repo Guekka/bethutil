@@ -22,6 +22,7 @@ set(SOURCE_FILES
     "${SOURCE_DIR}/modmanager/mod_manager.cpp"
     "${SOURCE_DIR}/nif/functions.cpp"
     "${SOURCE_DIR}/nif/optimize.cpp"
+    "${SOURCE_DIR}/tex/texture_api.cpp"
     "${SOURCE_DIR}/nif/utils.hpp")
 
 if("${BETHUTIL_BUILD_EXAMPLES}")
