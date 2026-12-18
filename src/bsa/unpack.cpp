@@ -1,44 +1,32 @@
-/* Copyright (C) 2021 Edgar B
- * This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-
 #include "btu/bsa/unpack.hpp"
 
-#include "btu/bsa/archive.hpp"
+#include "rust_ffi.hpp"
 #include "btu/bsa/error_code.hpp"
 
-#include <btu/common/threading.hpp>
-#include <tl/expected.hpp>
-
 namespace btu::bsa {
-auto unpack(UnpackSettings sets) noexcept -> tl::expected<void, Error>
+auto unpack(UnpackSettings settings) noexcept -> tl::expected<void, common::Error>
 {
-    {
-        auto arch = Archive::read(sets.file_path);
-        if (!arch)
-            return tl::make_unexpected(Error(BsaErr::FailedToReadArchive));
+    auto options = detail::ffi::UnpackOptions{
+        .archive_path       = detail::ffi::path(settings.file_path),
+        .extract_to_dir     = settings.extract_to_dir ? detail::ffi::path(*settings.extract_to_dir)
+                                                      : detail::ffi::NativePath{},
+        .has_extract_dir    = static_cast<std::uint8_t>(settings.extract_to_dir.has_value()),
+        .remove_archive     = static_cast<std::uint8_t>(settings.remove_arch),
+        .overwrite_existing = static_cast<std::uint8_t>(settings.overwrite_existing_files),
+    };
 
-        const auto &root = sets.extract_to_dir.value_or(sets.file_path.parent_path());
-        common::for_each_mt(std::move(*arch), [root, &sets](auto &&elem) {
-            const auto path = root / elem.first;
-            if (sets.overwrite_existing_files || !fs::exists(path)) // preserve existing loose files
-            {
-                fs::create_directories(path.parent_path());
-                const bool res = elem.second.write(path);
-                if (!res)
-                {
-                    // TODO: how to handle error here?
-                }
-            }
-        });
-    }
-    if (sets.remove_arch && !fs::remove(sets.file_path))
+    switch (detail::ffi::bethutil_bsa_unpack(&options))
     {
-        return tl::make_unexpected(Error(BsaErr::FailedToRemoveArchive));
+        case detail::ffi::UnpackError::None: return {};
+        case detail::ffi::UnpackError::FailedToReadArchive:
+            return tl::make_unexpected(common::Error(BsaErr::FailedToReadArchive));
+        case detail::ffi::UnpackError::FailedToWriteFile:
+            return tl::make_unexpected(common::Error(BsaErr::FailedToWriteFile));
+        case detail::ffi::UnpackError::FailedToRemoveArchive:
+            return tl::make_unexpected(common::Error(BsaErr::FailedToRemoveArchive));
+        case detail::ffi::UnpackError::Panic:
+            return tl::make_unexpected(common::Error(BsaErr::Unknown));
     }
-
-    return {};
+    return tl::make_unexpected(common::Error(BsaErr::Unknown));
 }
-
 } // namespace btu::bsa

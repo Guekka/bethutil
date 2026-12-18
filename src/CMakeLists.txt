@@ -45,7 +45,8 @@ set(SOURCE_FILES
     "${SOURCE_DIR}/nif/mesh.cpp"
     "${SOURCE_DIR}/nif/optimize.cpp"
     "${SOURCE_DIR}/tex/texture_api.cpp"
-    "${SOURCE_DIR}/tex/rust_ffi.hpp")
+    "${SOURCE_DIR}/tex/rust_ffi.hpp"
+    "${SOURCE_DIR}/bsa/rust_ffi.hpp")
 
 source_group(TREE "${ROOT_DIR}" FILES ${HEADER_FILES} ${SOURCE_FILES})
 
@@ -61,9 +62,6 @@ target_include_directories(
   PUBLIC "$<BUILD_INTERFACE:${UTF8H_INCLUDE_DIRS}>"
          "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>")
 
-find_package(bsa CONFIG REQUIRED)
-target_link_libraries("${PROJECT_NAME}" PRIVATE bsa::bsa)
-
 find_path(FLUX_INCLUDE_DIRS "flux.hpp")
 target_include_directories("${PROJECT_NAME}" PRIVATE ${FLUX_INCLUDE_DIRS})
 
@@ -77,6 +75,9 @@ include(GNUInstallDirs)
 
 find_package(Threads REQUIRED)
 target_link_libraries("${PROJECT_NAME}" PRIVATE Threads::Threads)
+find_package(OpenMP REQUIRED COMPONENTS CXX)
+target_link_libraries("${PROJECT_NAME}" PRIVATE OpenMP::OpenMP_CXX)
+find_package(ZLIB REQUIRED)
 
 set(_cargo_home "$ENV{CARGO_HOME}")
 if(NOT _cargo_home)
@@ -99,12 +100,12 @@ if(WIN32)
   set(RUST_TEXTURE_LIBRARY "${RUST_TARGET_DIR}/release/bethutil.lib")
   set(BETHUTIL_RUST_TEXTURE_LIBRARY_FILE "bethutil.lib")
   set(BETHUTIL_RUST_TEXTURE_LINK_LIBRARIES
-      "advapi32;bcrypt;dbghelp;ntdll;synchronization;userenv;ws2_32")
+      "advapi32;bcrypt;dbghelp;ntdll;synchronization;userenv;ws2_32;ZLIB::ZLIB")
 else()
   set(RUST_TEXTURE_LIBRARY "${RUST_TARGET_DIR}/release/libbethutil.a")
   set(BETHUTIL_RUST_TEXTURE_LIBRARY_FILE "libbethutil.a")
   set(BETHUTIL_RUST_TEXTURE_LINK_LIBRARIES
-      "Threads::Threads;${CMAKE_DL_LIBS};m;rt")
+      "Threads::Threads;${CMAKE_DL_LIBS};m;rt;ZLIB::ZLIB")
 endif()
 
 add_custom_command(

@@ -1,5 +1,7 @@
 #![deny(unused_crate_dependencies)]
 
+#[path = "../bsa/mod.rs"]
+pub mod bsa;
 mod ffi;
 
 #[path = "mod.rs"]

@@ -60,11 +60,8 @@ void list(const btu::Path &dir, const btu::bsa::Settings &sets)
             std::cerr << "Failed to read archive\n";
             continue;
         }
-        for (auto &&elem : std::move(*arch))
-        {
-            std::cout << elem.first << "  " << elem.second.size().value_or(0) << " bytes - Compressed: "
-                      << (elem.second.compressed() == btu::bsa::Compression::Yes ? "Yes" : "No") << '\n';
-        }
+        for (const auto &path : arch->files())
+            std::cout << path << '\n';
     }
 }
 

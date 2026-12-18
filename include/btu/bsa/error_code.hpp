@@ -14,6 +14,7 @@ enum class BsaErr : std::uint8_t
     UnknownFormat,
     FailedToWriteFile,
     FailedToReadFile,
+    UnsupportedFormat,
 };
 } // namespace btu::bsa
 
@@ -32,6 +33,12 @@ struct BsaErrCategory final : std::error_category
         {
             case BsaErr::Success: return "no error";
             case BsaErr::Unknown: return "default error";
+            case BsaErr::FailedToReadArchive: return "failed to read archive";
+            case BsaErr::FailedToRemoveArchive: return "failed to remove archive";
+            case BsaErr::UnknownFormat: return "unknown archive format";
+            case BsaErr::FailedToWriteFile: return "failed to write archive file";
+            case BsaErr::FailedToReadFile: return "failed to read archive file";
+            case BsaErr::UnsupportedFormat: return "unsupported archive format or codec";
         }
         return "(unrecognized error)";
     };

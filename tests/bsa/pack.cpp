@@ -86,10 +86,8 @@ TEST_CASE("Pack preview matches packed files", "[src]")
 
         pack(pack_settings).for_each([&](Archive &&archive) {
             auto &packed_files = archive.type() == ArchiveType::Textures ? packed_textures : packed_standard;
-            for (const auto &[path, _] : archive)
-            {
+            for (const auto &path : archive.files())
                 packed_files.emplace_back(path);
-            }
         });
 
         auto sort_paths = [](std::vector<Path> &paths) { std::ranges::sort(paths); };
