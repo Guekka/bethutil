@@ -6,7 +6,27 @@ find_dependency("tl-expected")
 find_dependency("mpsc_channel")
 find_dependency("nlohmann_json")
 find_dependency("reproc++")
+find_dependency("Threads")
+
+find_path(BETHUTIL_UTF8H_INCLUDE_DIR "utf8h/utf8.h" REQUIRED)
 
 include("${CMAKE_CURRENT_LIST_DIR}/@PROJECT_NAME@-targets.cmake")
+
+if(NOT TARGET btu::bethutil_texture)
+  get_target_property(_btu_include_dirs btu::bethutil INTERFACE_INCLUDE_DIRECTORIES)
+  list(GET _btu_include_dirs 0 _btu_include_dir)
+  get_filename_component(_btu_install_prefix "${_btu_include_dir}" DIRECTORY)
+  add_library(btu::bethutil_texture STATIC IMPORTED)
+  set_target_properties(
+    btu::bethutil_texture
+    PROPERTIES IMPORTED_LOCATION
+               "${_btu_install_prefix}/@CMAKE_INSTALL_LIBDIR@/bethutil/rust/@BETHUTIL_RUST_TEXTURE_LIBRARY_FILE@"
+               INTERFACE_LINK_LIBRARIES "@BETHUTIL_RUST_TEXTURE_LINK_LIBRARIES@")
+endif()
+
+set_property(TARGET btu::bethutil APPEND PROPERTY INTERFACE_INCLUDE_DIRECTORIES
+             "${BETHUTIL_UTF8H_INCLUDE_DIR}")
+set_property(TARGET btu::bethutil APPEND PROPERTY INTERFACE_SYSTEM_INCLUDE_DIRECTORIES
+             "${BETHUTIL_UTF8H_INCLUDE_DIR}")
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_LIST_DIR}")

@@ -26,7 +26,8 @@ set(HEADER_FILES
     "${INCLUDE_DIR}/btu/nif/detail/common.hpp"
     "${INCLUDE_DIR}/btu/nif/functions.hpp"
     "${INCLUDE_DIR}/btu/nif/mesh.hpp"
-    "${INCLUDE_DIR}/btu/nif/optimize.hpp")
+    "${INCLUDE_DIR}/btu/nif/optimize.hpp"
+    "${INCLUDE_DIR}/btu/tex/optimize.hpp")
 
 set(SOURCE_DIR "${ROOT_DIR}/src")
 set(SOURCE_FILES
@@ -42,7 +43,9 @@ set(SOURCE_FILES
     "${SOURCE_DIR}/modmanager/mod_manager.cpp"
     "${SOURCE_DIR}/nif/functions.cpp"
     "${SOURCE_DIR}/nif/mesh.cpp"
-    "${SOURCE_DIR}/nif/optimize.cpp")
+    "${SOURCE_DIR}/nif/optimize.cpp"
+    "${SOURCE_DIR}/tex/texture_api.cpp"
+    "${SOURCE_DIR}/tex/rust_ffi.hpp")
 
 source_group(TREE "${ROOT_DIR}" FILES ${HEADER_FILES} ${SOURCE_FILES})
 
@@ -74,6 +77,53 @@ include(GNUInstallDirs)
 
 find_package(Threads REQUIRED)
 target_link_libraries("${PROJECT_NAME}" PRIVATE Threads::Threads)
+
+set(_cargo_home "$ENV{CARGO_HOME}")
+if(NOT _cargo_home)
+  if(WIN32)
+    set(_cargo_home "$ENV{USERPROFILE}/.cargo")
+  else()
+    set(_cargo_home "$ENV{HOME}/.cargo")
+  endif()
+endif()
+find_program(
+  CARGO_EXECUTABLE
+  NAMES cargo
+  HINTS "${_cargo_home}/bin" REQUIRED
+  NO_CMAKE_FIND_ROOT_PATH)
+set(RUST_DIR "${ROOT_DIR}/rust/bethutil")
+set(RUST_TARGET_DIR "${CMAKE_CURRENT_BINARY_DIR}/rust-target")
+file(GLOB_RECURSE RUST_SOURCE_FILES CONFIGURE_DEPENDS "${RUST_DIR}/src/*.rs")
+
+if(WIN32)
+  set(RUST_TEXTURE_LIBRARY "${RUST_TARGET_DIR}/release/bethutil.lib")
+  set(BETHUTIL_RUST_TEXTURE_LIBRARY_FILE "bethutil.lib")
+  set(BETHUTIL_RUST_TEXTURE_LINK_LIBRARIES
+      "advapi32;bcrypt;dbghelp;ntdll;synchronization;userenv;ws2_32")
+else()
+  set(RUST_TEXTURE_LIBRARY "${RUST_TARGET_DIR}/release/libbethutil.a")
+  set(BETHUTIL_RUST_TEXTURE_LIBRARY_FILE "libbethutil.a")
+  set(BETHUTIL_RUST_TEXTURE_LINK_LIBRARIES
+      "Threads::Threads;${CMAKE_DL_LIBS};m;rt")
+endif()
+
+add_custom_command(
+  OUTPUT "${RUST_TEXTURE_LIBRARY}"
+  COMMAND
+    "${CMAKE_COMMAND}" -E env "CARGO_TARGET_DIR=${RUST_TARGET_DIR}"
+    "${CARGO_EXECUTABLE}" build --locked --release --lib --manifest-path
+    "${RUST_DIR}/Cargo.toml"
+  DEPENDS "${RUST_DIR}/Cargo.toml" "${RUST_DIR}/Cargo.lock" ${RUST_SOURCE_FILES}
+  WORKING_DIRECTORY "${ROOT_DIR}"
+  VERBATIM)
+add_custom_target(bethutil_rust_texture_build DEPENDS "${RUST_TEXTURE_LIBRARY}")
+add_library(btu::bethutil_texture STATIC IMPORTED GLOBAL)
+set_target_properties(
+  btu::bethutil_texture
+  PROPERTIES IMPORTED_LOCATION "${RUST_TEXTURE_LIBRARY}"
+             INTERFACE_LINK_LIBRARIES "${BETHUTIL_RUST_TEXTURE_LINK_LIBRARIES}")
+add_dependencies("${PROJECT_NAME}" bethutil_rust_texture_build)
+target_link_libraries("${PROJECT_NAME}" PUBLIC btu::bethutil_texture)
 
 find_path(BSHOSHANY_THREAD_POOL_INCLUDE_DIRS "BS_thread_pool.hpp")
 target_include_directories("${PROJECT_NAME}"
@@ -119,6 +169,8 @@ target_include_directories(
 include(CMakePackageConfigHelpers)
 
 install(TARGETS "${PROJECT_NAME}" EXPORT "${PROJECT_NAME}-targets")
+install(FILES "${RUST_TEXTURE_LIBRARY}"
+        DESTINATION "${CMAKE_INSTALL_LIBDIR}/bethutil/rust")
 
 install(
   EXPORT "${PROJECT_NAME}-targets"
