@@ -1,6 +1,6 @@
 use std::{fs, io::Write, path::Path};
 
-use ba2::{CompressableFrom as _, Reader, ReaderWithOptions, fo4, tes3, tes4};
+use ba2::{Reader, ReaderWithOptions, fo4, tes3, tes4};
 
 use super::{ArchiveError, ArchiveType, ArchiveVersion};
 
@@ -64,11 +64,9 @@ impl ArchiveFile {
     where
         tes3::File<'static>: Reader<T, Item = tes3::File<'static>>,
         <tes3::File<'static> as Reader<T>>::Error: std::fmt::Display,
-        tes4::File<'static>:
-            ReaderWithOptions<T, Item = tes4::File<'static>, Options = tes4::FileReadOptions>,
+        tes4::File<'static>: ReaderWithOptions<T, Options = tes4::FileReadOptions>,
         <tes4::File<'static> as ReaderWithOptions<T>>::Error: std::fmt::Display,
-        fo4::File<'static>:
-            ReaderWithOptions<T, Item = fo4::File<'static>, Options = fo4::FileReadOptions>,
+        fo4::File<'static>: ReaderWithOptions<T, Options = fo4::FileReadOptions>,
         <fo4::File<'static> as ReaderWithOptions<T>>::Error: std::fmt::Display,
     {
         self.data = match self.version {
