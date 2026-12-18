@@ -1,204 +1,261 @@
-/* Copyright (C) 2021 Edgar B
- * This Source Code Form is subject to the terms of the Mozilla Public
- * License, v. 2.0. If a copy of the MPL was not distributed with this
- * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-
 #include "btu/bsa/pack.hpp"
 
-#include "btu/bsa/archive.hpp"
-#include "btu/bsa/settings.hpp"
+#include "rust_ffi.hpp"
 
-#include <btu/common/algorithms.hpp>
-#include <btu/common/functional.hpp>
-#include <btu/common/threading.hpp>
-#include <flux.hpp>
-
-#include <functional>
+#include <algorithm>
+#include <filesystem>
+#include <string>
+#include <utility>
 
 namespace btu::bsa {
-auto get_allow_file_pred(const PackSettings &sets) -> AllowFilePred
+namespace {
+
+struct AllowedPaths
 {
-    // this part is required, these files would break the archive if packed
-    auto is_legal_path = [](const Path &root_dir, const fs::directory_entry &fileinfo) -> bool {
-        const bool is_regular = is_regular_file(fileinfo);
+    std::vector<std::vector<detail::ffi::ByteSlice>> directories;
+    std::vector<detail::ffi::AllowedPath> paths;
 
-        //Removing files at the root directory, those cannot be packed
-        const bool is_at_root = equivalent(fileinfo.path().parent_path(), root_dir);
+    explicit AllowedPaths(const std::vector<AllowedPath> &source)
+    {
+        directories.resize(source.size());
+        paths.reserve(source.size());
 
-        return is_regular && !is_at_root;
-    };
+        for (std::size_t i = 0; i < source.size(); ++i)
+        {
+            const auto &allowed = source[i];
+            auto &dirs          = directories[i];
+            dirs.reserve(allowed.directories.size());
+            for (const auto &directory : allowed.directories)
+                dirs.push_back(detail::ffi::bytes(directory));
 
-    // now we add the user predicate
-    return [legal = BTU_MOV(is_legal_path),
-            sets  = BTU_MOV(sets)](const Path &root_dir, const fs::directory_entry &fileinfo) -> bool {
-        const bool user_allowed = !sets.allow_file_pred || (*sets.allow_file_pred)(root_dir, fileinfo);
-
-        return legal(root_dir, fileinfo) && user_allowed;
-    };
-}
-
-struct PackGroup
-{
-    std::vector<Path> standard;
-    std::vector<Path> texture;
+            paths.push_back({
+                .extension       = detail::ffi::bytes(allowed.extension),
+                .directories     = dirs.data(),
+                .directories_len = dirs.size(),
+                .tes4_type_bits  = allowed.tes4_archive_type
+                                       ? static_cast<std::uint16_t>(*allowed.tes4_archive_type)
+                                       : std::uint16_t{},
+            });
+        }
+    }
 };
 
-/// \brief List all files in the directory which can be packed, sorted by size (largest first)
-[[nodiscard]] auto list_packable_files(const Path &dir,
-                                       const Settings &sets,
-                                       const AllowFilePred &allow_path_pred) noexcept -> PackGroup
+[[nodiscard]] auto to_ffi_version(const ArchiveVersion version) noexcept
+    -> std::optional<detail::ffi::ArchiveVersion>
 {
-    constexpr std::array allowed_types = {FileTypes::Standard, FileTypes::Texture, FileTypes::Incompressible};
-
-    auto packable_files = flux::from_range(fs::recursive_directory_iterator(dir))
-                              .filter([&](const auto &p) {
-                                  // filter out empty files
-                                  return p.is_regular_file() && p.file_size() > 0 && allow_path_pred(dir, p)
-                                         && common::contains(allowed_types, get_filetype(p, dir, sets));
-                              })
-                              .map([](const auto &p) { return p.path(); })
-                              .to<std::vector>();
-
-    // sort by size, largest first
-    std::ranges::sort(packable_files, [](const auto &lhs, const auto &rhs) {
-        return fs::file_size(lhs) > fs::file_size(rhs);
-    });
-
-    // if we have separate texture archives, partition textures and standard files
-    if (sets.has_texture_version)
+    switch (version)
     {
-        // put textures at the end of the list
-        auto [textures_start, _] = std::ranges::stable_partition(packable_files, [&](const auto &file) {
-            return get_filetype(file, dir, sets) != FileTypes::Texture;
-        });
-
-        return {.standard = std::vector(packable_files.begin(), textures_start),
-                .texture  = std::vector(textures_start, packable_files.end())};
+        case ArchiveVersion::tes3: return detail::ffi::ArchiveVersion::Tes3;
+        case ArchiveVersion::tes4: return detail::ffi::ArchiveVersion::Tes4;
+        case ArchiveVersion::fo3: return detail::ffi::ArchiveVersion::Fo3;
+        case ArchiveVersion::tes5: return detail::ffi::ArchiveVersion::Tes5;
+        case ArchiveVersion::sse: return detail::ffi::ArchiveVersion::Sse;
+        case ArchiveVersion::fo4: return detail::ffi::ArchiveVersion::Fo4;
+        case ArchiveVersion::starfield: return detail::ffi::ArchiveVersion::Starfield;
     }
-
-    return {.standard = BTU_MOV(packable_files), .texture = {}};
+    return std::nullopt;
 }
 
-[[nodiscard]] auto prepare_file(const Path &file_path,
-                                const PackSettings &sets,
-                                const ArchiveType type) noexcept -> std::optional<File>
+[[nodiscard]] auto ffi_path_to_path(const detail::ffi::NativePath path) -> Path
 {
-    auto file = File{sets.game_settings.version, type, get_tes4_archive_type(file_path, sets.game_settings)};
-    const bool read_success = file.read(file_path);
-    if (!read_success)
-        return std::nullopt;
+#ifdef _WIN32
+    const auto *data = reinterpret_cast<const wchar_t *>(path.data);
+    return Path(std::wstring(data, path.len));
+#else
+    const auto *data = reinterpret_cast<const char *>(path.data);
+    return Path(std::string(data == nullptr ? "" : data, path.len));
+#endif
+}
 
-    const bool dx = (file.version() == ArchiveVersion::fo4 || file.version() == ArchiveVersion::starfield)
-                    && type == ArchiveType::Textures;
+extern "C" auto allow_file_callback(void *context,
+                                    const detail::ffi::NativePath root,
+                                    const detail::ffi::NativePath file) noexcept -> std::uint8_t
+{
+    if (context == nullptr)
+        return 1;
 
-    const bool compressible = get_filetype(file_path, sets.input_dir, sets.game_settings)
-                              != FileTypes::Incompressible;
-
-    if ((sets.compress == Compression::Yes && compressible) || dx) // dx is always compressed
+    try
     {
-        const bool compress_success = file.compress();
-        if (!compress_success && dx) // we only care about failure if it's a texture archive
-            return std::nullopt;
+        const auto &settings = *static_cast<const PackSettings *>(context);
+        if (!settings.allow_file_pred || !*settings.allow_file_pred)
+            return 1;
+
+        const auto root_path = ffi_path_to_path(root);
+        const auto file_path = ffi_path_to_path(file);
+        return (*settings.allow_file_pred)(root_path, fs::directory_entry(file_path)) ? 1 : 0;
     }
-    return file;
-}
-
-[[nodiscard]] auto file_fits(const Archive &arch, const File &file, const Settings &sets) noexcept -> bool
-{
-    return arch.file_size() + file.size().value_or(0) <= sets.max_size;
-}
-
-[[nodiscard]] auto do_pack(std::vector<Path> file_paths,
-                           const PackSettings settings,
-                           const ArchiveType type) noexcept -> flux::generator<Archive &&>
-{
-    // NOTE: gcc appears to have issues with structured bindings in coroutines, as
-    // using it here produces a "may be used uninitialized" warning
-    auto producer = common::make_producer_mt<std::optional<Archive::value_type>>(
-        std::move(file_paths), [&](const Path &absolute_path) -> std::optional<Archive::value_type> {
-            return prepare_file(absolute_path, settings, type)
-                .transform([&](File &&file) -> Archive::value_type {
-                    return {relative(absolute_path, settings.input_dir).string(), std::move(file)};
-                });
-        });
-
-    [[maybe_unused]] auto thread = BTU_MOV(producer.first);
-    auto receiver                = BTU_MOV(producer.second);
-
-    auto make_arch = [&settings, type] { return Archive{settings.game_settings.version, type}; };
-    auto arch      = make_arch();
-
-    for (auto &&maybe_prepared : receiver)
+    catch (...)
     {
-        if (!maybe_prepared.has_value())
-            continue; // just ignore this file. TODO: maybe warn?
+        // A C++ exception must not escape through the callback into Rust.
+        return 0;
+    }
+}
 
-        auto prepared             = BTU_MOV(maybe_prepared).value();
-        const auto &relative_path = prepared.first;
-        auto &file                = prepared.second;
+struct PackInput
+{
+    AllowedPaths standard{std::vector<AllowedPath>{}};
+    AllowedPaths texture{std::vector<AllowedPath>{}};
+    AllowedPaths incompressible{std::vector<AllowedPath>{}};
+    detail::ffi::PackSettings settings{};
+    bool valid{true};
 
-        if (file_fits(arch, file, settings.game_settings))
+    PackInput(const PackSettings &source, void *callback_context)
+        : standard(source.game_settings.standard_files)
+        , texture(source.game_settings.texture_files)
+        , incompressible(source.game_settings.incompressible_files)
+    {
+        const auto version = to_ffi_version(source.game_settings.version);
+        if (!version)
         {
-            const bool success = arch.emplace(BTU_MOV(relative_path), BTU_MOV(file));
-            assert(success && "file type in bsa mismatch, this should not happen");
-            continue;
+            valid = false;
+            return;
         }
 
-        // if we are here, the file does not fit into the archive,
-        // so we yield the current archive and start a new one
-        co_yield std::exchange(arch, make_arch());
-
-        const bool success = arch.emplace(BTU_MOV(relative_path), BTU_MOV(file));
-        assert(success && "file type in bsa mismatch, this should not happen");
-
-        // is it even possible that the file is bigger than the max size?
-        assert(arch.file_size() <= settings.game_settings.max_size);
+        settings.input_dir                = detail::ffi::path(source.input_dir);
+        settings.version                  = *version;
+        settings.max_size                 = source.game_settings.max_size;
+        settings.has_texture_version      = source.game_settings.has_texture_version ? 1 : 0;
+        settings.compress                 = source.compress == Compression::Yes ? 1 : 0;
+        settings.standard_files           = standard.paths.data();
+        settings.standard_files_len       = standard.paths.size();
+        settings.texture_files            = texture.paths.data();
+        settings.texture_files_len        = texture.paths.size();
+        settings.incompressible_files     = incompressible.paths.data();
+        settings.incompressible_files_len = incompressible.paths.size();
+        settings.allow_file    = source.allow_file_pred && *source.allow_file_pred ? allow_file_callback
+                                                                                   : nullptr;
+        settings.allow_context = callback_context;
     }
+};
 
-    // return the last archive
-    if (!arch.empty())
-        co_yield BTU_MOV(arch);
-}
-
-auto pack(const PackSettings settings) noexcept -> flux::generator<Archive &&>
+struct PackerOwner
 {
-    auto [standard, texture] = list_packable_files(settings.input_dir,
-                                                   settings.game_settings,
-                                                   get_allow_file_pred(settings));
+    detail::ffi::BsaPacker *value{};
+    ~PackerOwner() { detail::ffi::bethutil_bsa_pack_free(value); }
+};
 
-    if (!standard.empty())
+[[nodiscard]] auto from_ffi_version(const detail::ffi::ArchiveVersion version) noexcept
+    -> std::optional<ArchiveVersion>
+{
+    switch (version)
     {
-        FLUX_FOR(auto &&a, do_pack(BTU_MOV(standard), settings, ArchiveType::Standard))
-        {
-            co_yield BTU_MOV(a);
-        }
+        case detail::ffi::ArchiveVersion::Tes3: return ArchiveVersion::tes3;
+        case detail::ffi::ArchiveVersion::Tes4: return ArchiveVersion::tes4;
+        case detail::ffi::ArchiveVersion::Fo3: return ArchiveVersion::fo3;
+        case detail::ffi::ArchiveVersion::Tes5: return ArchiveVersion::tes5;
+        case detail::ffi::ArchiveVersion::Sse: return ArchiveVersion::sse;
+        case detail::ffi::ArchiveVersion::Fo4: return ArchiveVersion::fo4;
+        case detail::ffi::ArchiveVersion::Starfield: return ArchiveVersion::starfield;
     }
-
-    if (!texture.empty())
-    {
-        FLUX_FOR(auto &&a, do_pack(BTU_MOV(texture), settings, ArchiveType::Textures))
-        {
-            co_yield BTU_MOV(a);
-        }
-    }
+    return std::nullopt;
 }
+
+[[nodiscard]] auto from_ffi_type(const detail::ffi::ArchiveType type) noexcept -> std::optional<ArchiveType>
+{
+    switch (type)
+    {
+        case detail::ffi::ArchiveType::Textures: return ArchiveType::Textures;
+        case detail::ffi::ArchiveType::Standard: return ArchiveType::Standard;
+    }
+    return std::nullopt;
+}
+
+[[nodiscard]] auto path_from_utf8(const std::string &value) -> Path
+{
+#ifdef _WIN32
+    return Path(std::u8string(reinterpret_cast<const char8_t *>(value.data()), value.size()));
+#else
+    return Path(value);
+#endif
+}
+
+} // namespace
 
 auto list_pack_preview(const PackSettings &settings) noexcept -> PackPreview
 {
-    auto [standard, texture] = list_packable_files(settings.input_dir,
-                                                   settings.game_settings,
-                                                   get_allow_file_pred(settings));
-
-    auto make_relative = [&settings](std::vector<Path> &paths) {
-        for (auto &path : paths)
+    try
+    {
+        auto input = PackInput(settings, const_cast<PackSettings *>(&settings));
+        if (!input.valid)
+            return {};
+        auto output = detail::ffi::PackPreviewOutput{};
+        if (detail::ffi::bethutil_bsa_pack_preview(&input.settings, &output) == 0)
         {
-            path = relative(path, settings.input_dir);
+            detail::ffi::bethutil_bsa_buffer_free(output.standard_files);
+            detail::ffi::bethutil_bsa_buffer_free(output.texture_files);
+            return {};
         }
-    };
 
-    make_relative(standard);
-    make_relative(texture);
-    return {.standard_files = BTU_MOV(standard), .texture_files = BTU_MOV(texture)};
+        auto get_paths = [](const detail::ffi::Buffer buffer) -> std::optional<std::vector<Path>> {
+            auto encoded_paths = detail::RustArchiveAccess::paths(buffer);
+            if (!encoded_paths)
+                return std::nullopt;
+            auto paths = std::vector<Path>{};
+            paths.reserve(encoded_paths->size());
+            for (const auto &path : *encoded_paths)
+                paths.emplace_back(path_from_utf8(path));
+            return paths;
+        };
+
+        auto standard_files = get_paths(output.standard_files);
+        auto texture_files  = get_paths(output.texture_files);
+        if (!standard_files || !texture_files)
+            return {};
+
+        return {
+            .standard_files = std::move(*standard_files),
+            .texture_files  = std::move(*texture_files),
+        };
+    }
+    catch (...)
+    {
+        return {};
+    }
+}
+
+auto pack(PackSettings settings) noexcept -> flux::generator<Archive &&>
+{
+    auto input = PackInput(settings, &settings);
+    if (!input.valid)
+        co_return;
+    auto owner = PackerOwner{detail::ffi::bethutil_bsa_pack_create(&input.settings)};
+    if (owner.value == nullptr)
+        co_return;
+
+    while (true)
+    {
+        const auto next = detail::ffi::bethutil_bsa_pack_next(owner.value);
+        if (next.status == detail::ffi::PackNextStatus::End)
+        {
+            detail::ffi::bethutil_bsa_archive_free(next.archive);
+            detail::ffi::bethutil_bsa_buffer_free(next.file_paths);
+            co_return;
+        }
+        if (next.status != detail::ffi::PackNextStatus::Archive || next.archive == nullptr)
+        {
+            detail::ffi::bethutil_bsa_archive_free(next.archive);
+            detail::ffi::bethutil_bsa_buffer_free(next.file_paths);
+            co_return;
+        }
+
+        const auto version = from_ffi_version(next.version);
+        const auto type    = from_ffi_type(next.archive_type);
+        if (!version || !type)
+        {
+            detail::ffi::bethutil_bsa_archive_free(next.archive);
+            detail::ffi::bethutil_bsa_buffer_free(next.file_paths);
+            co_return;
+        }
+
+        auto archive = detail::RustArchiveAccess::adopt(next.archive,
+                                                        *version,
+                                                        *type,
+                                                        next.file_size,
+                                                        next.file_paths);
+        if (!archive)
+            co_return;
+        co_yield std::move(*archive);
+    }
 }
 
 } // namespace btu::bsa

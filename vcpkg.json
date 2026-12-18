@@ -17,7 +17,7 @@
     "nlohmann-json",
     "reproc",
     "utf8h",
-    "rsm-bsa",
+    "zlib",
     "tl-expected"
   ],
   "features": {

@@ -1,12 +1,13 @@
 include(CMakeFindDependencyMacro)
 
-find_dependency("bsa")
 find_dependency("nifly")
 find_dependency("tl-expected")
 find_dependency("mpsc_channel")
 find_dependency("nlohmann_json")
 find_dependency("reproc++")
 find_dependency("Threads")
+find_dependency("OpenMP" COMPONENTS CXX)
+find_dependency("ZLIB")
 
 find_path(BETHUTIL_UTF8H_INCLUDE_DIR "utf8h/utf8.h" REQUIRED)
 

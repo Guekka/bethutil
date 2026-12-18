@@ -5,7 +5,6 @@
 #include "btu/common/games.hpp"
 #include "btu/common/metaprogramming.hpp"
 
-#include <bsa/bsa.hpp>
 #include <btu/common/json.hpp>
 
 #include <array>

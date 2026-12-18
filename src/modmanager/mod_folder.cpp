@@ -5,14 +5,22 @@
 
 #include "btu/modmanager/mod_folder.hpp"
 
+#include "../bsa/rust_ffi.hpp"
 #include "btu/bsa/archive.hpp"
+#include "btu/bsa/error_code.hpp"
 #include "btu/common/filesystem.hpp"
 
-#include <binary_io/memory_stream.hpp>
 #include <flux.hpp>
 
+#include <algorithm>
 #include <atomic>
+#include <cstddef>
+#include <cstdint>
+#include <ranges>
+#include <span>
+#include <string_view>
 #include <utility>
+#include <vector>
 
 namespace btu::modmanager {
 
@@ -146,55 +154,115 @@ void transform_loose_file(const Path &absolute_path,
            == ModFolderIteratorBase::ArchiveTooLargeAction::Skip;
 }
 
-[[nodiscard]] auto transform_archive_file_inner(ModFolderTransformer &transformer,
-                                                std::atomic_bool &any_file_changed,
-                                                bsa::Archive::value_type &pair) noexcept
+struct ArchiveTransformContext
 {
-    return [&transformer, &any_file_changed, &pair] {
-        if (transformer.stop_requested())
-            return;
+    ModFolderTransformer &transformer;
+    std::atomic_bool &any_file_changed;
+};
 
-        reduce_cpu_usage();
+struct ArchiveBufferOwner
+{
+    bsa::detail::ffi::Buffer value{};
+    ~ArchiveBufferOwner() { bsa::detail::ffi::bethutil_bsa_buffer_free(value); }
+};
 
-        auto &[relative_path, file] = pair;
+struct ArchiveNameView
+{
+    std::string_view value;
+    [[nodiscard]] auto name() const noexcept -> std::string_view { return value; }
+};
 
-        auto file_data = common::Lazy<tl::expected<std::vector<std::byte>, common::Error>>(
-            [&pair]() -> tl::expected<std::vector<std::byte>, common::Error> {
-                auto buffer = binary_io::any_ostream{binary_io::memory_ostream{}};
-                if (!pair.second.write(buffer))
-                    // TODO: better error here?
-                    return tl::make_unexpected(common::Error(std::error_code(errno, std::system_category())));
-
-                return buffer.get<binary_io::memory_ostream>().rdbuf();
-            });
-
-        auto transformed = transformer.transform_file(ModFile{relative_path, file_data});
-        if (transformed)
-        {
-            const bool res = file.read(*transformed);
-            if (!res)
-                transformer.failed_to_read_transformed_file(relative_path, *transformed);
-
-            any_file_changed = any_file_changed || res;
-        }
-    };
+[[nodiscard]] auto as_string_view(const bsa::detail::ffi::ByteSlice bytes) noexcept -> std::string_view
+{
+    if (bytes.len == 0)
+        return {};
+    return {reinterpret_cast<const char *>(bytes.data), bytes.len};
 }
 
-[[nodiscard]] auto change_archive_version_if_needed(
-    bsa::Archive &archive, const bsa::Settings &bsa_settings) noexcept -> tl::expected<bool, common::Error>
+[[nodiscard]] auto archive_relative_path(const std::uint8_t style,
+                                         const bsa::detail::ffi::ByteSlice parent,
+                                         const bsa::detail::ffi::ByteSlice name) -> std::optional<Path>
 {
-    if (const auto target_version = guess_target_archive_version(archive, bsa_settings))
+    std::u8string path;
+    switch (style)
     {
-        const auto res = archive.set_version(*target_version);
-        return res.map([] { return true; });
+        case 0: path = bsa::virtual_to_local_path(ArchiveNameView{as_string_view(name)}); break;
+        case 1:
+            path = bsa::virtual_to_local_path(ArchiveNameView{as_string_view(parent)},
+                                              ArchiveNameView{as_string_view(name)});
+            break;
+        case 2: path = std::u8string(reinterpret_cast<const char8_t *>(name.data), name.len); break;
+        default: return std::nullopt;
     }
-    return false;
+    return Path(path);
+}
+
+[[nodiscard]] auto read_archive_file(const bsa::detail::ffi::FileContentAccess access)
+    -> tl::expected<std::vector<std::byte>, common::Error>
+{
+    auto output = bsa::detail::ffi::Buffer{};
+    if (access.read(access.context, &output) == 0)
+        return tl::make_unexpected(common::Error(bsa::BsaErr::FailedToReadFile));
+    auto owner = ArchiveBufferOwner{output};
+    auto bytes = std::vector<std::byte>(owner.value.len);
+    if (owner.value.len != 0)
+    {
+        std::ranges::transform(std::span{owner.value.data, owner.value.len},
+                               bytes.begin(),
+                               [](const std::uint8_t byte) { return std::byte{byte}; });
+    }
+    return bytes;
+}
+
+extern "C" auto transform_archive_entry(void *opaque,
+                                        const std::uint8_t style,
+                                        const bsa::detail::ffi::ByteSlice parent,
+                                        const bsa::detail::ffi::ByteSlice name,
+                                        const bsa::detail::ffi::FileContentAccess content) noexcept
+    -> bsa::detail::ffi::TransformFileStatus
+{
+    using Status = bsa::detail::ffi::TransformFileStatus;
+    if (opaque == nullptr)
+        return Status::Failed;
+
+    try
+    {
+        auto &context = *static_cast<ArchiveTransformContext *>(opaque);
+        if (context.transformer.stop_requested())
+            return Status::Cancelled;
+        reduce_cpu_usage();
+
+        const auto relative_path = archive_relative_path(style, parent, name);
+        if (!relative_path)
+            return Status::Failed;
+
+        auto file_data = common::Lazy<tl::expected<std::vector<std::byte>, common::Error>>(
+            [content] { return read_archive_file(content); });
+        auto transformed = context.transformer.transform_file(ModFile{*relative_path, std::move(file_data)});
+        if (!transformed)
+            return Status::Unchanged;
+
+        const auto bytes = bsa::detail::ffi::ByteSlice{reinterpret_cast<const std::uint8_t *>(
+                                                           transformed->data()),
+                                                       transformed->size()};
+        if (content.replace(content.context, bytes) == 0)
+        {
+            context.transformer.failed_to_read_transformed_file(*relative_path, *transformed);
+            return Status::Unchanged;
+        }
+
+        context.any_file_changed.store(true, std::memory_order_relaxed);
+        return Status::Replaced;
+    }
+    catch (...)
+    {
+        return Status::Failed;
+    }
 }
 
 void transform_archive_file(const Path &archive_path,
                             ModFolderTransformer &transformer,
-                            const bsa::Settings &bsa_settings,
-                            common::ThreadPool &thread_pool) noexcept
+                            const bsa::Settings &bsa_settings) noexcept
 {
     if (const auto arch_size = file_size(archive_path); arch_size > bsa_settings.max_size)
     {
@@ -211,27 +279,19 @@ void transform_archive_file(const Path &archive_path,
         return;
     }
 
-    auto archive                      = std::move(*opt_arch);
-    std::atomic_bool any_file_changed = false;
-    std::vector<std::future<void>> futs;
-    for (auto &pair : archive)
+    auto archive                = std::move(*opt_arch);
+    const auto original_version = archive.version();
+    const auto target_version = guess_target_archive_version(archive, bsa_settings).value_or(original_version);
+    auto any_file_changed  = std::atomic_bool{};
+    auto context           = ArchiveTransformContext{transformer, any_file_changed};
+    const auto transformed = bsa::detail::RustArchiveAccess::transform(archive,
+                                                                       target_version,
+                                                                       transform_archive_entry,
+                                                                       &context);
+    if (!transformed)
     {
-        if (transformer.stop_requested())
-            return;
-
-        auto fut = thread_pool.submit_task(transform_archive_file_inner(transformer, any_file_changed, pair));
-        futs.push_back(std::move(fut));
-    }
-    flux::for_each(futs, [](auto &&fut) { fut.wait(); });
-    // TODO: there might be an exception in fut. Should we ignore it?
-
-    if (transformer.stop_requested())
-        return;
-
-    const auto version_changed = change_archive_version_if_needed(archive, bsa_settings);
-    if (!version_changed)
-    {
-        transformer.failed_to_change_archive_version(archive_path, version_changed.error());
+        if (!transformer.stop_requested())
+            transformer.failed_to_change_archive_version(archive_path, transformed.error());
         return;
     }
 
@@ -246,7 +306,8 @@ void transform_archive_file(const Path &archive_path,
     if (transformer.stop_requested())
         return;
 
-    if (any_file_changed || version_changed.value_or(false))
+    const bool version_changed = target_version != original_version;
+    if (any_file_changed.load(std::memory_order_relaxed) || version_changed)
     {
         // Change the extension of the archive if needed
         auto path = archive_path;
@@ -288,7 +349,7 @@ void ModFolder::transform(ModFolderTransformer &transformer) noexcept
 
         futs.push_back(thread_pool_.submit_task([this, &file_path, &is_arch, &transformer] {
             if (is_arch(file_path)) [[unlikely]]
-                transform_archive_file(file_path, transformer, bsa_settings_, thread_pool_);
+                transform_archive_file(file_path, transformer, bsa_settings_);
             else [[likely]]
                 transform_loose_file(file_path, dir_, transformer);
         }));

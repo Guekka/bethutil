@@ -1,572 +1,388 @@
 #include "btu/bsa/archive.hpp"
 
-#include "bsa/detail/common.hpp"
+#include "btu/bsa/error_code.hpp"
 #include "btu/common/error.hpp"
+#include "rust_ffi.hpp"
 
-#include <binary_io/memory_stream.hpp>
-#include <bsa/bsa.hpp>
-#include <btu/bsa/error_code.hpp>
-#include <btu/common/threading.hpp>
-#include <flux.hpp>
-#include <tl/expected.hpp>
-
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
 #include <filesystem>
+#include <limits>
+#include <optional>
+#include <ranges>
+#include <string_view>
 #include <utility>
 
 namespace btu::bsa {
+namespace ffi = detail::ffi;
+namespace {
 
-[[nodiscard]] constexpr auto to_tes4_version(const ArchiveVersion version) noexcept
-    -> std::optional<libbsa::tes4::version>
+struct BufferOwner
+{
+    ffi::Buffer value{};
+    ~BufferOwner() { ffi::bethutil_bsa_buffer_free(value); }
+};
+
+struct NameView
+{
+    std::string_view value;
+    [[nodiscard]] auto name() const noexcept -> std::string_view { return value; }
+};
+
+[[nodiscard]] auto from_ffi_version(const ffi::ArchiveVersion version) noexcept
+    -> std::optional<ArchiveVersion>
 {
     switch (version)
     {
-        case ArchiveVersion::tes4: return libbsa::tes4::version::tes4;
-        case ArchiveVersion::fo3: return libbsa::tes4::version::fo3;
-        case ArchiveVersion::sse: return libbsa::tes4::version::sse;
-        case ArchiveVersion::tes5: return libbsa::tes4::version::tes5;
-        case ArchiveVersion::tes3:
-        case ArchiveVersion::fo4:
-        case ArchiveVersion::starfield: return std::nullopt;
+        case ffi::ArchiveVersion::Tes3: return ArchiveVersion::tes3;
+        case ffi::ArchiveVersion::Tes4: return ArchiveVersion::tes4;
+        case ffi::ArchiveVersion::Fo3: return ArchiveVersion::fo3;
+        case ffi::ArchiveVersion::Tes5: return ArchiveVersion::tes5;
+        case ffi::ArchiveVersion::Sse: return ArchiveVersion::sse;
+        case ffi::ArchiveVersion::Fo4: return ArchiveVersion::fo4;
+        case ffi::ArchiveVersion::Starfield: return ArchiveVersion::starfield;
     }
-    libbsa::detail::declare_unreachable();
+    return std::nullopt;
 }
 
-[[nodiscard]] constexpr auto from_tes4_version(const libbsa::tes4::version version) noexcept -> ArchiveVersion
+[[nodiscard]] auto to_ffi_version(const ArchiveVersion version) noexcept -> std::optional<ffi::ArchiveVersion>
 {
     switch (version)
     {
-        case libbsa::tes4::version::tes4: return ArchiveVersion::tes4;
-        case libbsa::tes4::version::fo3: return ArchiveVersion::fo3;
-        case libbsa::tes4::version::sse: return ArchiveVersion::sse;
+        case ArchiveVersion::tes3: return ffi::ArchiveVersion::Tes3;
+        case ArchiveVersion::tes4: return ffi::ArchiveVersion::Tes4;
+        case ArchiveVersion::fo3: return ffi::ArchiveVersion::Fo3;
+        case ArchiveVersion::tes5: return ffi::ArchiveVersion::Tes5;
+        case ArchiveVersion::sse: return ffi::ArchiveVersion::Sse;
+        case ArchiveVersion::fo4: return ffi::ArchiveVersion::Fo4;
+        case ArchiveVersion::starfield: return ffi::ArchiveVersion::Starfield;
     }
-    libbsa::detail::declare_unreachable();
+    return std::nullopt;
 }
 
-[[nodiscard]] constexpr auto to_fo4_format(const ArchiveVersion version, const ArchiveType type) noexcept
-    -> std::optional<libbsa::fo4::format>
+[[nodiscard]] auto from_ffi_type(const ffi::ArchiveType type) noexcept -> std::optional<ArchiveType>
 {
-    switch (version)
+    switch (type)
     {
-        case ArchiveVersion::fo4: [[fallthrough]];
-        case ArchiveVersion::starfield:
-        {
-            switch (type)
+        case ffi::ArchiveType::Textures: return ArchiveType::Textures;
+        case ffi::ArchiveType::Standard: return ArchiveType::Standard;
+    }
+    return std::nullopt;
+}
+
+[[nodiscard]] auto to_ffi_type(const ArchiveType type) noexcept -> ffi::ArchiveType
+{
+    switch (type)
+    {
+        case ArchiveType::Textures: return ffi::ArchiveType::Textures;
+        case ArchiveType::Standard: return ffi::ArchiveType::Standard;
+    }
+    return ffi::ArchiveType::Standard;
+}
+
+[[nodiscard]] auto archive_read_error(const ffi::ArchiveError error) noexcept -> Error
+{
+    if (error == ffi::ArchiveError::UnknownFormat)
+        return Error(BsaErr::UnknownFormat);
+    if (error == ffi::ArchiveError::Unsupported)
+        return Error(BsaErr::UnsupportedFormat);
+    return Error(BsaErr::FailedToReadArchive);
+}
+
+[[nodiscard]] auto as_string_view(const std::span<const std::uint8_t> bytes) noexcept -> std::string_view
+{
+    if (bytes.empty())
+        return {};
+    return {reinterpret_cast<const char *>(bytes.data()), bytes.size()};
+}
+
+[[nodiscard]] auto decode_archive_paths(const ffi::Buffer buffer) -> std::optional<std::vector<std::string>>
+{
+    if (buffer.len != 0 && buffer.data == nullptr)
+        return std::nullopt;
+
+    const auto bytes    = buffer.len == 0 ? std::span<const std::uint8_t>{}
+                                          : std::span<const std::uint8_t>{buffer.data, buffer.len};
+    auto offset         = std::size_t{};
+    const auto read_u32 = [&]() -> std::optional<std::uint32_t> {
+        if (bytes.size() - offset < sizeof(std::uint32_t))
+            return std::nullopt;
+        const auto value = static_cast<std::uint32_t>(bytes[offset])
+                           | (static_cast<std::uint32_t>(bytes[offset + 1]) << 8U)
+                           | (static_cast<std::uint32_t>(bytes[offset + 2]) << 16U)
+                           | (static_cast<std::uint32_t>(bytes[offset + 3]) << 24U);
+        offset += sizeof(std::uint32_t);
+        return value;
+    };
+    const auto read_component = [&]() -> std::optional<std::span<const std::uint8_t>> {
+        const auto size = read_u32();
+        if (!size || *size > bytes.size() - offset)
+            return std::nullopt;
+        const auto component = bytes.subspan(offset, *size);
+        offset += *size;
+        return component;
+    };
+
+    auto paths = std::vector<std::string>{};
+    while (offset < bytes.size())
+    {
+        const auto style  = bytes[offset++];
+        const auto parent = read_component();
+        const auto name   = read_component();
+        if (!parent || !name)
+            return std::nullopt;
+
+        auto relative_path = [&] {
+            switch (style)
             {
-                case ArchiveType::Textures: return libbsa::fo4::format::directx;
-                case ArchiveType::Standard: return libbsa::fo4::format::general;
+                case 0: return virtual_to_local_path(NameView{as_string_view(*name)});
+                case 1:
+                    return virtual_to_local_path(NameView{as_string_view(*parent)},
+                                                 NameView{as_string_view(*name)});
+                case 2: return std::u8string(reinterpret_cast<const char8_t *>(name->data()), name->size());
+                default: return std::u8string{};
             }
-            [[fallthrough]];
-        }
-        default: return std::nullopt;
+        }();
+        if (style > 2 || relative_path.empty())
+            return std::nullopt;
+        paths.emplace_back(common::as_ascii_string(relative_path));
     }
+
+    std::ranges::sort(paths);
+    if (std::ranges::adjacent_find(paths) != paths.end())
+        return std::nullopt;
+    return paths;
 }
 
-[[nodiscard]] constexpr auto fo4_compression_format(const ArchiveVersion version, const ArchiveType type)
+[[nodiscard]] auto append_temporary_suffix(Path path) -> Path
 {
-    if (version == ArchiveVersion::starfield && type == ArchiveType::Textures)
-        return libbsa::fo4::compression_format::lz4;
-
-    return libbsa::fo4::compression_format::zip;
+    auto filename = path.filename().u8string();
+    filename += u8".tmp";
+    path.replace_filename(filename);
+    return path;
 }
 
-File::File(ArchiveVersion version,
-           const ArchiveType type,
-           const std::optional<TES4ArchiveType> tes4_type) noexcept
-    : ver_(version)
-    , type_(type)
-    , tes4_archive_type_(tes4_type)
+[[nodiscard]] auto read_archive(const Path &path) noexcept -> tl::expected<Archive, Error>
 {
-    file_ = [version]() -> UnderlyingFile {
-        switch (version)
-        {
-            case ArchiveVersion::tes3: return libbsa::tes3::file{};
-            case ArchiveVersion::tes4:
-            case ArchiveVersion::fo3:
-            case ArchiveVersion::tes5: [[fallthrough]];
-            case ArchiveVersion::sse: return libbsa::tes4::file{};
-            case ArchiveVersion::fo4: [[fallthrough]];
-            case ArchiveVersion::starfield: return libbsa::fo4::file{};
-        }
-        libbsa::detail::declare_unreachable();
-    }();
+    std::error_code error;
+    if (!std::filesystem::exists(path, error) || error)
+        return tl::make_unexpected(Error(error));
+
+    const auto opened = ffi::bethutil_bsa_archive_open(ffi::path(path));
+    if (opened.archive == nullptr)
+    {
+        auto paths = BufferOwner{opened.file_paths};
+        return tl::make_unexpected(archive_read_error(opened.error));
+    }
+
+    const auto version      = from_ffi_version(opened.version);
+    const auto archive_type = from_ffi_type(opened.archive_type);
+    if (!version || !archive_type)
+    {
+        ffi::bethutil_bsa_archive_free(opened.archive);
+        ffi::bethutil_bsa_buffer_free(opened.file_paths);
+        return tl::make_unexpected(Error(BsaErr::FailedToReadArchive));
+    }
+
+    auto archive = detail::RustArchiveAccess::adopt(opened.archive,
+                                                    *version,
+                                                    *archive_type,
+                                                    opened.file_size,
+                                                    opened.file_paths);
+    if (!archive)
+        return tl::make_unexpected(Error(BsaErr::FailedToReadArchive));
+    return std::move(*archive);
 }
 
-File::File(UnderlyingFile f,
-           const ArchiveVersion version,
-           const ArchiveType type,
-           const std::optional<TES4ArchiveType> tes4_type = std::nullopt) noexcept
-    : ver_(version)
-    , type_(type)
-    , tes4_archive_type_(tes4_type)
-    , file_(std::move(f))
-{
-}
+} // namespace
 
-auto File::compressed() const noexcept -> Compression
-{
-    constexpr auto visitor = common::Overload{
-        [](const libbsa::tes3::file &) { return Compression::No; },
-        [](const libbsa::tes4::file &f) { return f.compressed() ? Compression::Yes : Compression::No; },
-        [](const libbsa::fo4::file &f) {
-            return flux::any(f, &libbsa::fo4::chunk::compressed) ? Compression::Yes : Compression::No;
-        },
-    };
+namespace detail {
 
-    return std::visit(visitor, file_);
-}
-
-auto File::size() const noexcept -> std::optional<size_t>
+auto RustArchiveAccess::paths(const ffi::Buffer file_paths) noexcept -> std::optional<std::vector<std::string>>
 {
-    constexpr auto visitor = common::Overload{
-        [](const libbsa::tes3::file &f) { return f.size(); },
-        [](const libbsa::tes4::file &f) { return f.size(); },
-        [](const libbsa::fo4::file &f) { return flux::ref(f).map(&libbsa::fo4::chunk::size).sum(); },
-    };
+    struct BufferRelease
+    {
+        ffi::Buffer value;
+        ~BufferRelease() { ffi::bethutil_bsa_buffer_free(value); }
+    } buffer_release{file_paths};
 
     try
     {
-        return std::visit(visitor, file_);
+        return decode_archive_paths(file_paths);
     }
     catch (const std::exception &)
     {
         return std::nullopt;
     }
+    catch (...)
+    {
+        return std::nullopt;
+    }
 }
 
-auto File::compress() noexcept -> bool
+auto RustArchiveAccess::adopt(ffi::BsaArchive *handle,
+                              const ArchiveVersion version,
+                              const ArchiveType type,
+                              const std::uint64_t file_size,
+                              const ffi::Buffer file_paths) noexcept -> std::optional<Archive>
 {
-    const auto visitor = common::Overload{
-        [](libbsa::tes3::file &) {},
-        [this](libbsa::tes4::file &f) { f.compress({.version_ = *to_tes4_version(ver_)}); },
-        [this](libbsa::fo4::file &f) {
-            flux::for_each(f, [this](auto &c) {
-                const auto comp_level = [this] {
-                    switch (ver_)
-                    {
-                        case ArchiveVersion::fo4: return libbsa::fo4::compression_level::fo4;
-                        case ArchiveVersion::starfield: return libbsa::fo4::compression_level::sf;
-                        default: return libbsa::fo4::compression_level::fo4;
-                    }
-                }();
-
-                c.compress({
-                    .compression_format_ = fo4_compression_format(ver_, type_),
-                    .compression_level_  = comp_level,
-                });
-            });
-        },
-    };
-
-    try
+    struct ArchiveRelease
     {
-        std::visit(visitor, file_);
-        assert(compressed() == Compression::Yes);
-        return true;
-    }
-    catch (const std::exception &)
-    {
-        return false;
-    }
+        ffi::BsaArchive *value;
+        ~ArchiveRelease() { ffi::bethutil_bsa_archive_free(value); }
+        [[nodiscard]] auto release() noexcept -> ffi::BsaArchive * { return std::exchange(value, nullptr); }
+    } archive_release{handle};
+
+    auto files = paths(file_paths);
+    if (!files)
+        return std::nullopt;
+    const auto max_size = static_cast<std::uint64_t>(std::numeric_limits<std::size_t>::max());
+    const auto size     = file_size > max_size ? std::numeric_limits<std::size_t>::max()
+                                               : static_cast<std::size_t>(file_size);
+    return Archive(archive_release.release(), version, type, size, std::move(*files));
 }
 
-auto File::read(Path path) noexcept -> bool
+auto RustArchiveAccess::transform(Archive &archive,
+                                  const ArchiveVersion target_version,
+                                  const ffi::TransformFileCallback transform_file,
+                                  void *context) noexcept -> tl::expected<bool, common::Error>
 {
-    const auto visitor = common::Overload{
-        [&path](libbsa::tes3::file &f) { f.read(std::move(path)); },
-        [&path, this](libbsa::tes4::file &f) {
-            f.read(libbsa::read_source(std::move(path)), {.version_ = *to_tes4_version(ver_)});
-        },
-        [&path, this](libbsa::fo4::file &f) {
-            f.read(std::move(path), {.format_ = *to_fo4_format(ver_, type_)});
-        },
-    };
+    const auto version = to_ffi_version(target_version);
+    if (!version)
+        return tl::make_unexpected(common::Error(BsaErr::FailedToReadFile));
 
-    try
+    auto *handle = static_cast<ffi::BsaArchive *>(archive.rust_archive_);
+    if (handle == nullptr)
+        return tl::make_unexpected(common::Error(BsaErr::FailedToReadFile));
+
+    const auto result = ffi::bethutil_bsa_archive_transform(handle, *version, transform_file, context);
+    switch (result.error)
     {
-        std::visit(visitor, file_);
-        return true;
+        case ffi::ArchiveTransformError::None:
+            archive.version_   = target_version;
+            archive.file_size_ = result.file_size > std::numeric_limits<std::size_t>::max()
+                                     ? std::numeric_limits<std::size_t>::max()
+                                     : static_cast<std::size_t>(result.file_size);
+            return result.files_changed != 0;
+        case ffi::ArchiveTransformError::FailedToWrite:
+            return tl::make_unexpected(common::Error(BsaErr::FailedToWriteFile));
+        case ffi::ArchiveTransformError::FailedToRead:
+        case ffi::ArchiveTransformError::Callback:
+        case ffi::ArchiveTransformError::Panic:
+            return tl::make_unexpected(common::Error(BsaErr::FailedToReadFile));
+        case ffi::ArchiveTransformError::Cancelled:
+            return tl::make_unexpected(common::Error(BsaErr::Unknown));
     }
-    catch (const std::exception &)
-    {
-        return false;
-    }
+    return tl::make_unexpected(common::Error(BsaErr::FailedToReadFile));
 }
 
-auto File::read(std::span<std::byte> src) noexcept -> bool
-{
-    const auto visitor = common::Overload{
-        [&](libbsa::tes3::file &f) { f.read(libbsa::read_source(src)); },
-        [&src, this](libbsa::tes4::file &f) {
-            f.read(libbsa::read_source(src), {.version_ = *to_tes4_version(ver_)});
-        },
-        [&src, this](libbsa::fo4::file &f) {
-            f.read(libbsa::read_source(src), {.format_ = *to_fo4_format(ver_, type_)});
-        },
-    };
+} // namespace detail
 
-    try
-    {
-        std::visit(visitor, file_);
-        return true;
-    }
-    catch (const std::exception &)
-    {
-        return false;
-    }
-}
-
-auto File::write(Path path) const noexcept -> bool
-{
-    const auto visitor = common::Overload{
-        [&](const libbsa::tes3::file &f) { f.write(std::move(path)); },
-        [&path, this](const libbsa::tes4::file &f) {
-            f.write(std::move(path), {.version_ = *to_tes4_version(ver_)});
-        },
-        [&path, this](const libbsa::fo4::file &f) {
-            f.write(std::move(path), {.format_ = *to_fo4_format(ver_, type_)});
-        },
-    };
-
-    try
-    {
-        std::visit(visitor, file_);
-        return true;
-    }
-    catch (const std::exception &)
-    {
-        return false;
-    }
-}
-
-auto File::write(binary_io::any_ostream &dst) const noexcept -> bool
-{
-    const auto visitor = common::Overload{
-        [&](const libbsa::tes3::file &f) { f.write(dst); },
-        [&dst, this](const libbsa::tes4::file &f) { f.write(dst, {.version_ = *to_tes4_version(ver_)}); },
-        [&dst, this](const libbsa::fo4::file &f) { f.write(dst, {.format_ = *to_fo4_format(ver_, type_)}); },
-    };
-
-    try
-    {
-        std::visit(visitor, file_);
-        return true;
-    }
-    catch (const std::exception &)
-    {
-        return false;
-    }
-}
-
-auto File::version() const noexcept -> ArchiveVersion
-{
-    return ver_;
-}
-
-auto File::type() const noexcept -> ArchiveType
-{
-    return type_;
-}
-
-auto File::tes4_archive_type() const noexcept -> std::optional<TES4ArchiveType>
-{
-    return tes4_archive_type_;
-}
-
-Archive::Archive(const ArchiveVersion ver, const ArchiveType type) noexcept
-    : ver_(ver)
+Archive::Archive(void *rust_archive,
+                 const ArchiveVersion version,
+                 const ArchiveType type,
+                 const std::size_t file_size,
+                 std::vector<std::string> files) noexcept
+    : rust_archive_(rust_archive)
+    , version_(version)
     , type_(type)
+    , file_size_(file_size)
+    , files_(std::move(files))
 {
 }
 
-auto Archive::read_tes3(Path path) noexcept -> tl::expected<Archive, Error>
+Archive::Archive(Archive &&other) noexcept
+    : rust_archive_(std::exchange(other.rust_archive_, nullptr))
+    , version_(other.version_)
+    , type_(other.type_)
+    , file_size_(other.file_size_)
+    , files_(std::move(other.files_))
 {
-    libbsa::tes3::archive arch;
-    arch.read(std::move(path));
-
-    Archive res;
-    res.ver_  = ArchiveVersion::tes3;
-    res.type_ = ArchiveType::Standard;
-
-    for (auto &&[key, file] : std::move(arch))
-    {
-        auto relative_file_path = virtual_to_local_path(key);
-
-        const bool success = res.emplace(common::as_ascii_string(std::move(relative_file_path)),
-                                         File(std::move(file), ArchiveVersion::tes3, ArchiveType::Standard));
-
-        assert(success && "Invalid archive file type, this should never happen");
-    }
-    return res;
 }
 
-auto Archive::read_tes4(const Path &path) noexcept -> tl::expected<Archive, Error>
+auto Archive::operator=(Archive &&other) noexcept -> Archive &
 {
-    libbsa::tes4::archive arch;
-    Archive res;
-    res.ver_ = from_tes4_version(arch.read(path));
+    if (this == &other)
+        return *this;
 
-    // Here we can't know easily if it's standard or textures. Because they're basically the same in SSE
-    // Let's rely on the name of the archive. The only tes4 texture archive is x - Textures.bsa
-    res.type_ = ArchiveType::Standard;
-    if (path.filename().u8string().ends_with(u8" - Textures.bsa"))
-        res.type_ = ArchiveType::Textures;
-
-    for (auto &[dir_path, dir] : std::move(arch))
-    {
-        for (auto &[file_path, file] : std::move(dir))
-        {
-            const auto u8str = virtual_to_local_path(dir_path, file_path);
-            const auto str   = common::as_ascii_string(u8str);
-
-            const bool success = res.emplace(str, File(std::move(file), res.ver_, res.type_));
-            assert(success && "Invalid archive file type, this should never happen");
-        }
-    }
-    return res;
+    ffi::bethutil_bsa_archive_free(static_cast<ffi::BsaArchive *>(rust_archive_));
+    rust_archive_ = std::exchange(other.rust_archive_, nullptr);
+    version_      = other.version_;
+    type_         = other.type_;
+    file_size_    = other.file_size_;
+    files_        = std::move(other.files_);
+    return *this;
 }
 
-auto Archive::read_fo4(Path path) noexcept -> tl::expected<Archive, Error>
+Archive::~Archive()
 {
-    libbsa::fo4::archive arch;
-    const auto archive_info = arch.read(std::move(path));
-
-    Archive res;
-    res.ver_ = [&] {
-        switch (archive_info.version_)
-        {
-            case libbsa::fo4::version::v1: [[fallthrough]];
-            case libbsa::fo4::version::v7: [[fallthrough]];
-            case libbsa::fo4::version::v8: return ArchiveVersion::fo4;
-            case libbsa::fo4::version::v2: [[fallthrough]];
-            case libbsa::fo4::version::v3: return ArchiveVersion::starfield;
-        }
-        libbsa::detail::declare_unreachable();
-    }();
-
-    res.type_ = archive_info.format_ == ::bsa::fo4::format::directx ? ArchiveType::Textures
-                                                                    : ArchiveType::Standard;
-
-    for (auto &&[key, file] : std::move(arch))
-    {
-        auto relative_file_path = virtual_to_local_path(key);
-        const bool success      = res.emplace(common::as_ascii_string(std::move(relative_file_path)),
-                                         File(std::move(file), res.ver_, res.type_));
-        assert(success && "Invalid archive file type, this should never happen");
-    }
-    return res;
+    ffi::bethutil_bsa_archive_free(static_cast<ffi::BsaArchive *>(rust_archive_));
 }
 
-auto Archive::read(Path path) noexcept -> tl::expected<Archive, Error>
+auto Archive::read(Path path) noexcept -> tl::expected<Archive, common::Error>
 {
-    std::error_code ec;
-    if (!exists(path, ec) || ec)
-        return tl::make_unexpected(Error(ec));
-
-    const auto opt_format = libbsa::guess_file_format(path);
-    if (!opt_format.has_value())
-        return tl::make_unexpected(Error(BsaErr::UnknownFormat));
-
-    switch (*opt_format)
-    {
-        case libbsa::file_format::tes3: return read_tes3(std::move(path));
-        case libbsa::file_format::tes4: return read_tes4(std::move(path));
-        case libbsa::file_format::fo4: return read_fo4(std::move(path));
-    }
-    libbsa::detail::declare_unreachable();
+    return read_archive(path);
 }
 
-/**
- * Write data to a file at a specified path using a provided write function.
- *
- * @tparam Archive The data type to be written.
- * @tparam WriteFunc The type of the function to use for writing.
- *
- * @param arch The data to be written (rvalue reference).
- * @param write_func The function or callable object to use for writing.
- * @param path The path of the file to be written.
- */
-template<typename Archive, typename WriteFunc>
-[[nodiscard]] auto do_write(Archive &&arch, WriteFunc &&write_func, const fs::path &path) noexcept -> bool
-    requires std::is_rvalue_reference_v<decltype(arch)> && std::is_invocable_v<WriteFunc, Archive, fs::path>
+auto Archive::set_version(const ArchiveVersion version) noexcept -> tl::expected<void, common::Error>
 {
-    auto write_and_check = [&](fs::path p) {
-        std::forward<WriteFunc>(write_func)(BTU_MOV(arch), p);
-        arch.clear(); // release memory mapping
-        return exists(p);
-    };
-
-    // On Windows, we cannot remove the file while it is memory mapped
-    // So we need to release the memory mapping first
-    // That's why we have to move the archive to the lambda
-    if (exists(path))
-    {
-        const auto tmp_path = path.parent_path() / (path.filename().u8string() + u8".tmp");
-        write_and_check(tmp_path);
-        fs::remove(path);
-        fs::rename(tmp_path, path);
-        return true;
-    }
-
-    return write_and_check(path);
-}
-
-bool Archive::write_tes3(Path path) && noexcept
-{
-    libbsa::tes3::archive bsa;
-    for (auto &[filepath, file] : std::move(files_))
-    {
-        auto tes3_file = std::move(file).as_raw_file<libbsa::tes3::file>();
-        assert(tes3_file && "Invalid file in tes3 archive");
-        bsa.insert(filepath, std::move(*tes3_file));
-    }
-    return do_write(
-        BTU_MOV(bsa), [](auto &&bsa, auto &&write_path) { bsa.write(BTU_FWD(write_path)); }, BTU_MOV(path));
-}
-
-bool Archive::write_tes4(Path path) && noexcept
-{
-    libbsa::tes4::archive bsa;
-
-    for (auto &[filepath, file] : std::move(files_))
-    {
-        auto elem_path = Path(filepath);
-        const auto d   = [&] {
-            const auto key = elem_path.parent_path().lexically_normal().generic_string();
-            if (bsa.find(key) == bsa.end())
-                bsa.insert(key, libbsa::tes4::directory());
-            return bsa[key];
-        }();
-
-        auto tes4_file = std::move(file).as_raw_file<libbsa::tes4::file>();
-        assert(tes4_file && "Invalid file in tes4 archive");
-        auto [_, res] = d->insert(elem_path.filename().lexically_normal().generic_string(),
-                                  std::move(*tes4_file));
-
-        if (res)
-        {
-            if (auto arch_type = file.tes4_archive_type(); arch_type)
-            {
-                bsa.archive_types(bsa.archive_types() | arch_type.value());
-            }
-        }
-    }
-
-    bsa.archive_flags(libbsa::tes4::archive_flag::directory_strings
-                      | libbsa::tes4::archive_flag::file_strings);
-
-    if (bsa.meshes())
-        bsa.archive_flags(bsa.archive_flags() | libbsa::tes4::archive_flag::retain_strings_during_startup);
-    if (bsa.textures())
-        bsa.archive_flags(bsa.archive_flags() | libbsa::tes4::archive_flag::embedded_file_names);
-    if (bsa.sounds())
-        bsa.archive_flags(bsa.archive_flags() | libbsa::tes4::archive_flag::retain_file_names);
-
-    return do_write(
-        BTU_MOV(bsa),
-        [this](auto &&bsa, auto &&path) { bsa.write(BTU_FWD(path), *to_tes4_version(ver_)); },
-        BTU_MOV(path));
-}
-
-bool Archive::write_fo4(Path path) && noexcept
-{
-    libbsa::fo4::archive ba2;
-    for (auto &[filepath, file] : std::move(files_))
-    {
-        auto fo4_file = std::move(file).as_raw_file<libbsa::fo4::file>();
-        assert(fo4_file && "Invalid file in fo4 archive");
-        ba2.insert(filepath, std::move(*fo4_file));
-    }
-    return do_write(
-        BTU_MOV(ba2),
-        [this](auto &&ba2, auto &&path) {
-            const auto v = ver_ == ArchiveVersion::starfield ? libbsa::fo4::version::v3
-                                                             : libbsa::fo4::version::v8;
-
-            ba2.write(BTU_FWD(path),
-                      {
-                          .format_             = *to_fo4_format(ver_, type_),
-                          .version_            = v,
-                          .compression_format_ = fo4_compression_format(ver_, type_),
-                      });
-        },
-        BTU_MOV(path));
+    if (version == version_)
+        return {};
+    auto result = detail::RustArchiveAccess::transform(*this, version, nullptr, nullptr);
+    if (!result)
+        return tl::make_unexpected(result.error());
+    return {};
 }
 
 auto Archive::write(const Path &path) && noexcept -> bool
 {
-    if (files_.empty())
-        return false;
-
-    create_directories(path.parent_path());
-
-    switch (ver_)
-    {
-        case ArchiveVersion::tes3: return std::move(*this).write_tes3(path);
-        case ArchiveVersion::tes4:
-        case ArchiveVersion::fo3:
-        case ArchiveVersion::tes5: [[fallthrough]];
-        case ArchiveVersion::sse: return std::move(*this).write_tes4(path);
-        case ArchiveVersion::fo4: [[fallthrough]];
-        case ArchiveVersion::starfield: return std::move(*this).write_fo4(path);
-    }
-    return false;
-}
-
-auto Archive::set_version(ArchiveVersion version) noexcept -> tl::expected<void, Error>
-{
-    if (version == std::exchange(ver_, version))
-        return {};
-
     try
     {
-        common::for_each_mt(files_, [version](auto &path_file) {
-            auto res_file = File(version, path_file.second.type());
+        if (!path.parent_path().empty())
+            std::filesystem::create_directories(path.parent_path());
 
-            auto buffer = binary_io::any_ostream{binary_io::memory_ostream{}};
+        std::error_code error;
+        const bool replacing = std::filesystem::exists(path, error);
+        if (error)
+            return false;
+        const auto output_path = append_temporary_suffix(path);
 
-            // throwing is the only way to stop the loop
-            bool res = path_file.second.write(buffer);
-            if (!res)
-                throw common::Exception(Error(BsaErr::FailedToWriteFile));
-            res = res_file.read(buffer.get<binary_io::memory_ostream>().rdbuf());
-            if (!res)
-                throw common::Exception(Error(BsaErr::FailedToReadFile));
+        auto *archive = static_cast<ffi::BsaArchive *>(std::exchange(rust_archive_, nullptr));
+        if (archive == nullptr
+            || ffi::bethutil_bsa_archive_write_path(archive, to_ffi_type(type_), ffi::path(output_path)) == 0)
+        {
+            std::filesystem::remove(output_path, error);
+            return false;
+        }
 
-            if (path_file.second.compressed() == Compression::Yes)
-                std::ignore = res_file.compress(); // if we fail to compress, we just write uncompressed
+        std::filesystem::rename(output_path, path, error);
+        if (!error)
+            return true;
 
-            path_file.second = BTU_MOV(res_file);
-        });
-        return {};
-    }
-    catch (const common::Exception &e)
-    {
-        return tl::make_unexpected(e.error());
-    }
-}
+#ifdef _WIN32
+        if (replacing)
+        {
+            error.clear();
+            if (!std::filesystem::remove(path, error) || error)
+            {
+                std::filesystem::remove(output_path, error);
+                return false;
+            }
+            std::filesystem::rename(output_path, path, error);
+            return !error;
+        }
+#else
+        static_cast<void>(replacing);
+#endif
 
-auto Archive::file_size() const noexcept -> size_t
-{
-    return flux::from_range(files_).map([](const auto &pair) { return pair.second.size().value_or(0); }).sum();
-}
-
-auto Archive::emplace(std::string name, File file) noexcept -> bool
-{
-    if (file.version() != ver_)
+        std::filesystem::remove(output_path, error);
         return false;
-
-    files_.insert_or_assign(std::move(name), std::move(file));
-    return true;
-}
-
-auto Archive::empty() const noexcept -> bool
-{
-    return files_.empty();
-}
-
-auto Archive::size() const noexcept -> size_t
-{
-    return files_.size();
+    }
+    catch (const std::exception &)
+    {
+        return false;
+    }
 }
 
 } // namespace btu::bsa

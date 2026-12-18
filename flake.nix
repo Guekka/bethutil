@@ -35,7 +35,9 @@
           ];
           RUST_SRC_PATH = "${pkgs.rustPlatform.rustLibSrc}";
           shellHook = ''
-            export VCPKG_ROOT="${pkgs.vcpkg}/share/vcpkg"
+            if [ -z "''${VCPKG_ROOT:-}" ]; then
+              export VCPKG_ROOT="${pkgs.vcpkg}/share/vcpkg"
+            fi
           '';
         };
       });
