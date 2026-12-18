@@ -5,16 +5,16 @@
 #include <array>
 
 using btu::Game;
+using btu::tex::process_texture;
 using btu::tex::ProcessMode;
 using btu::tex::ProcessStatus;
 using btu::tex::ResizeRatio;
 using btu::tex::Settings;
-using btu::tex::process_texture;
 
 namespace {
 auto test_settings() -> Settings
 {
-    auto settings = Settings::get(Game::SSE);
+    auto settings     = Settings::get(Game::SSE);
     settings.compress = false;
     settings.mipmaps  = false;
     settings.resize   = std::monostate{};
@@ -44,8 +44,7 @@ TEST_CASE("Rust texture API maps game settings and rejects invalid input", "[src
     {
         const auto settings = Settings::get(game);
         CHECK(settings.game == game);
-        CHECK(settings.compress
-              == (game == Game::SSE || game == Game::FO4 || game == Game::Starfield));
+        CHECK(settings.compress == (game == Game::SSE || game == Game::FO4 || game == Game::Starfield));
         CHECK(settings.mipmaps);
         CHECK(std::holds_alternative<std::monostate>(settings.resize));
         CHECK(settings.landscape_textures.empty());
@@ -54,8 +53,7 @@ TEST_CASE("Rust texture API maps game settings and rejects invalid input", "[src
         CHECK(restored.game == settings.game);
         CHECK(restored.compress == settings.compress);
 
-        const auto result =
-            process_texture("textures/test.dds", {}, settings, ProcessMode::Normal);
+        const auto result = process_texture("textures/test.dds", {}, settings, ProcessMode::Normal);
         CHECK_FALSE(result);
     }
 
@@ -63,10 +61,7 @@ TEST_CASE("Rust texture API maps game settings and rejects invalid input", "[src
     CHECK_FALSE(process_texture("textures/test.dds", {}, invalid_game, ProcessMode::Normal));
 
     const auto invalid_mode = test_settings();
-    CHECK_FALSE(process_texture("textures/test.dds",
-                               {},
-                               invalid_mode,
-                               static_cast<ProcessMode>(255)));
+    CHECK_FALSE(process_texture("textures/test.dds", {}, invalid_mode, static_cast<ProcessMode>(255)));
 }
 
 TEST_CASE("Rust texture API handles no-work, dry-run, resize, and forced processing", "[src]")
@@ -81,17 +76,15 @@ TEST_CASE("Rust texture API handles no-work, dry-run, resize, and forced process
     CHECK(no_work->steps.empty());
 
     settings.landscape_textures.push_back(u8"textures/landscape/fixture.dds");
-    settings.resize             = ResizeRatio{.ratio = 2, .min = {1, 1}};
-    const auto ratio_dry_run    =
-        process_texture("textures/test.dds", data, settings, ProcessMode::DryRun);
+    settings.resize          = ResizeRatio{.ratio = 2, .min = {1, 1}};
+    const auto ratio_dry_run = process_texture("textures/test.dds", data, settings, ProcessMode::DryRun);
     REQUIRE(ratio_dry_run);
     CHECK(ratio_dry_run->status == ProcessStatus::DryRun);
     CHECK(ratio_dry_run->data.empty());
     CHECK(ratio_dry_run->steps.find("resize to 128x128") != std::string::npos);
 
-    settings.resize = btu::tex::Dimension{2, 2};
-    const auto target_dry_run =
-        process_texture("textures/test.dds", data, settings, ProcessMode::DryRun);
+    settings.resize           = btu::tex::Dimension{2, 2};
+    const auto target_dry_run = process_texture("textures/test.dds", data, settings, ProcessMode::DryRun);
     REQUIRE(target_dry_run);
     CHECK(target_dry_run->status == ProcessStatus::DryRun);
     CHECK(target_dry_run->steps.find("resize to 2x2") != std::string::npos);
@@ -101,7 +94,7 @@ TEST_CASE("Rust texture API handles no-work, dry-run, resize, and forced process
     CHECK(processed->status == ProcessStatus::Processed);
     CHECK_FALSE(processed->data.empty());
 
-    settings.resize = std::monostate{};
+    settings.resize   = std::monostate{};
     const auto forced = process_texture("textures/test.dds", data, settings, ProcessMode::Forced);
     REQUIRE(forced);
     CHECK(forced->status == ProcessStatus::Processed);
